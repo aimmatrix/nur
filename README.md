@@ -96,6 +96,7 @@ Run `./scripts/run.sh`, then work down the list. "Demo" means the crescent menu-
 - [ ] Peek shows the next prayer, a live countdown, its time, the Hijri date and the current time.
 - [ ] **Dhikr**: click the big cat. Each click counts one (the cat purrs); hovering or stroking only makes it purr and does not count;
 - [ ] **Change the dhikr**: click the counter pill under the cat → pick a dhikr (after-prayer 33×3, SubhanAllahi wa bihamdihi, Astaghfirullah, La hawla, Salawat, La ilaha illallah, Hasbunallah) or Reset count. The choice is remembered.
+- [ ] **Nearest masjid**: ask "Where is the nearest masjid?" → Nur searches Apple Maps around your location (Settings → Salah location, else London) and shows a map card with the closest masjids, distance, walking time and **Directions** (Apple Maps walking) / Google Maps buttons, plus the next prayer time. Works offline-demo too (no API key needed).
 - [ ] **Break reminder**: after 50 min of continuous work (Settings → General → Break reminders; 5 idle minutes reset it) the island drops down: "You've been working for N min… try this dhikr" with the Arabic, meaning and source. Start dhikr / Another / In 10 min / ✕. Demo menu → Show break reminder (or launch with `NUR_DEMO_BREAK=1`).
       33/33 SubhanAllah → Alhamdulillah → Allahu Akbar, with a trackpad haptic at each 33. Double-click the pill to reset.
 - [ ] **Qibla** button: arrow and bearing in degrees from true north; tap **Prayer** to go back.

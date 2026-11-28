@@ -32,7 +32,7 @@ final class ChatStore: ObservableObject {
     var isOffline: Bool { AppSettings.shared.apiKey == nil }
 
     var allTools: [NurAgentTool] {
-        [SearchQuranTool(), SearchHadithTool()] + (WebSearchTool.isConfigured ? [WebSearchTool()] : []) + SalahController.shared.tools + ShieldController.shared.tools
+        [SearchQuranTool(), SearchHadithTool(), FindMasjidsTool()] + (WebSearchTool.isConfigured ? [WebSearchTool()] : []) + SalahController.shared.tools + ShieldController.shared.tools
     }
 
     func send(_ raw: String) {

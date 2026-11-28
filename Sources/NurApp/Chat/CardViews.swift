@@ -1,4 +1,5 @@
 import SwiftUI
+import MapKit
 import NurCore
 import NurSalah
 import NurShield
@@ -20,6 +21,8 @@ struct CardView: View {
             HalalVerdictCard(verdict: verdict)
         case .prayerTimes(let slots):
             PrayerTimesCard(slots: slots)
+        case let .places(title, origin, places):
+            PlacesCard(title: title, origin: origin, places: places)
         }
     }
 }
@@ -120,5 +123,108 @@ struct PrayerTimesCard: View {
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(NurTheme.card))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(NurTheme.line, lineWidth: 1))
+    }
+}
+
+
+/// Nearest masjids: a small map, then each place with distance, walking time and directions.
+struct PlacesCard: View {
+    let title: String
+    let origin: NearbyPlace.Coordinate
+    let places: [NearbyPlace]
+    @State private var selected: String?
+
+    private func coord(_ c: NearbyPlace.Coordinate) -> CLLocationCoordinate2D {
+        CLLocationCoordinate2D(latitude: c.latitude, longitude: c.longitude)
+    }
+
+    private var region: MKCoordinateRegion {
+        let lats = places.map(\.coordinate.latitude) + [origin.latitude]
+        let lons = places.map(\.coordinate.longitude) + [origin.longitude]
+        let center = CLLocationCoordinate2D(latitude: (lats.min()! + lats.max()!) / 2, longitude: (lons.min()! + lons.max()!) / 2)
+        let span = MKCoordinateSpan(latitudeDelta: max(0.01, (lats.max()! - lats.min()!) * 1.5),
+                                    longitudeDelta: max(0.01, (lons.max()! - lons.min()!) * 1.5))
+        return MKCoordinateRegion(center: center, span: span)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "building.columns.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(NurTheme.gold)
+                Text(title).font(NurFont.rounded(13, .bold)).foregroundStyle(NurTheme.gold)
+                Spacer()
+                Text("Apple Maps").font(NurFont.rounded(10, .semibold)).foregroundStyle(NurTheme.muted)
+            }
+            Map(initialPosition: .region(region)) {
+                Annotation("You", coordinate: coord(origin)) {
+                    Circle().fill(Color.blue).frame(width: 12, height: 12).overlay(Circle().stroke(.white, lineWidth: 2))
+                }
+                ForEach(Array(places.enumerated()), id: \.element.id) { i, p in
+                    Marker("\(i + 1). \(p.name)", systemImage: "moon.stars.fill", coordinate: coord(p.coordinate))
+                        .tint(selected == p.id ? NurTheme.gold : NurTheme.prayerGreen)
+                }
+            }
+            .mapStyle(.standard(pointsOfInterest: .excludingAll))
+            .frame(height: 170)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            ForEach(Array(places.enumerated()), id: \.element.id) { i, p in
+                HStack(alignment: .center, spacing: 10) {
+                    Text("\(i + 1)")
+                        .font(NurFont.rounded(12, .bold)).foregroundStyle(NurTheme.notch)
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(i == 0 ? NurTheme.gold : NurTheme.cream.opacity(0.75)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(p.name).font(NurFont.rounded(13, .semibold)).foregroundStyle(NurTheme.cream).lineLimit(1)
+                        Text([Self.distance(p.distanceMeters), "~\(p.walkingMinutes) min walk", p.address].compactMap { $0 }.joined(separator: " · "))
+                            .font(NurFont.rounded(11)).foregroundStyle(NurTheme.muted).lineLimit(1)
+                    }
+                    Spacer(minLength: 6)
+                    Link(destination: Self.appleMaps(p)) {
+                        Label("Directions", systemImage: "figure.walk")
+                            .font(NurFont.rounded(11, .semibold))
+                            .padding(.horizontal, 9).padding(.vertical, 5)
+                            .background(Capsule().fill(i == 0 ? NurTheme.gold : NurTheme.card))
+                            .foregroundStyle(i == 0 ? NurTheme.notch : NurTheme.cream)
+                            .overlay(Capsule().stroke(NurTheme.line, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Walking directions in Apple Maps")
+                    Link(destination: Self.googleMaps(p)) {
+                        Image(systemName: "globe").font(.system(size: 11, weight: .semibold)).foregroundStyle(NurTheme.muted)
+                            .frame(width: 24, height: 24)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open in Google Maps")
+                }
+                .contentShape(Rectangle())
+                .onHover { inside in selected = inside ? p.id : (selected == p.id ? nil : selected) }
+            }
+            Text("Distances are straight-line estimates. Check jama'ah times with the masjid.")
+                .font(NurFont.rounded(10)).foregroundStyle(NurTheme.muted.opacity(0.8))
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(NurTheme.card))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(NurTheme.line, lineWidth: 1))
+    }
+
+    static func distance(_ m: Double) -> String {
+        m < 1000 ? "\(Int((m / 10).rounded() * 10)) m" : String(format: "%.1f km", m / 1000)
+    }
+
+    static func appleMaps(_ p: NearbyPlace) -> URL {
+        var c = URLComponents(string: "https://maps.apple.com/")!
+        c.queryItems = [URLQueryItem(name: "daddr", value: "\(p.coordinate.latitude),\(p.coordinate.longitude)"),
+                        URLQueryItem(name: "q", value: p.name), URLQueryItem(name: "dirflg", value: "w")]
+        return c.url!
+    }
+
+    static func googleMaps(_ p: NearbyPlace) -> URL {
+        var c = URLComponents(string: "https://www.google.com/maps/dir/")!
+        c.queryItems = [URLQueryItem(name: "api", value: "1"),
+                        URLQueryItem(name: "destination", value: "\(p.coordinate.latitude),\(p.coordinate.longitude)"),
+                        URLQueryItem(name: "travelmode", value: "walking")]
+        return c.url!
     }
 }

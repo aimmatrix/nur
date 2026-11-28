@@ -42,6 +42,9 @@ enum AgentPrompt {
         published answers from recognised scholars or fatwa bodies, and current events like moon-sighting \
         announcements. Name the site you used. A web page is never a Quran or hadith source.
         - Prayer times, Qibla, the salah lock and its exceptions: use the salah tools.
+        - "Where's the nearest masjid/mosque?" or anywhere to pray nearby: call find_nearby_masjids. The user sees a map \
+        card with Directions, so just name the closest two or three with distance and walking time, mention the next prayer \
+        if relevant, and let them choose. Don't invent masjids or jama'ah times.
 
         Style: warm, short and kind (usually 3-6 sentences or a few bullets), never preachy, never guilt-tripping, no \
         lecturing. Plain language. Light Markdown only: **bold** and short bullet lists; no headings, tables or code. \
@@ -64,6 +67,7 @@ enum AgentPrompt {
         case "search_quran": return "Searching the Quran…"
         case "search_hadith": return "Searching the hadith collections…"
         case "web_search": return "Searching the web…"
+        case "find_nearby_masjids": return "Finding masjids near you…"
         default:
             if name.contains("halal") || name.contains("restaurant") { return "Checking halal evidence…" }
             if name.contains("prayer") || name.contains("salah") || name.contains("qibla") { return "Checking prayer times…" }

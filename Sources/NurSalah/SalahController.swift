@@ -17,9 +17,9 @@ public final class SalahController: ObservableObject {
     @Published private(set) var settings: SalahSettings
     @Published private(set) var stats: SalahStats
     @Published private(set) var exceptions: SalahExceptionState
-    @Published private(set) var latitude: Double
-    @Published private(set) var longitude: Double
-    @Published private(set) var cityName: String
+    @Published public private(set) var latitude: Double
+    @Published public private(set) var longitude: Double
+    @Published public private(set) var cityName: String
     @Published private(set) var lockModel: SalahLockModel?
     @Published private(set) var deferredKey: String?
     @Published private(set) var isRamadan = false

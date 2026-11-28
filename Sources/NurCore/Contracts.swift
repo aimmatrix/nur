@@ -138,6 +138,29 @@ public enum NurCard: Sendable {
     case source(title: String, reference: String, text: String, url: URL?)
     case halal(HalalVerdict)
     case prayerTimes([PrayerSlot])
+    /// Nearby places (e.g. masjids) with a map and directions. `origin` is where the user is.
+    case places(title: String, origin: NearbyPlace.Coordinate, [NearbyPlace])
+}
+
+public struct NearbyPlace: Codable, Sendable, Hashable, Identifiable {
+    public struct Coordinate: Codable, Sendable, Hashable {
+        public var latitude: Double
+        public var longitude: Double
+        public init(latitude: Double, longitude: Double) { self.latitude = latitude; self.longitude = longitude }
+    }
+    public var id: String { "\(name)|\(coordinate.latitude)|\(coordinate.longitude)" }
+    public var name: String
+    public var address: String?
+    public var coordinate: Coordinate
+    public var distanceMeters: Double
+    public var phone: String?
+    public var url: URL?
+    public init(name: String, address: String?, coordinate: Coordinate, distanceMeters: Double, phone: String? = nil, url: URL? = nil) {
+        self.name = name; self.address = address; self.coordinate = coordinate
+        self.distanceMeters = distanceMeters; self.phone = phone; self.url = url
+    }
+    /// About 80 m a minute on foot.
+    public var walkingMinutes: Int { max(1, Int((distanceMeters / 80).rounded())) }
 }
 
 public struct PrayerSlot: Codable, Sendable, Hashable {

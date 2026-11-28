@@ -90,3 +90,4 @@ Files: `AXBrowser.swift` (AX + window server access), `YouTubeExtractor.swift` (
   (3) optional: add `"NurApp"` to the `NurTests` dependencies so `Tests/NurTests/App*` can `@testable import NurApp`
   (grounding-tool parsing, dhikr counter, ticker formatting). No App tests exist yet because of this.
 - 2026-11-28 orchestrator: applied app-shell requests. (1) `SalahController.hasParentPIN` / `verifyParentPIN(_:)` are public (Sources/NurSalah/SalahPublicPIN.swift); NurApp now calls them instead of reading the Keychain item. (2) gaze convention noted: +x right, +y down. (3) `NurApp` added to the `NurTests` dependencies.
+- 2026-11-28 orchestrator: added `NurCard.places(title:origin:_:)` and `NearbyPlace` for the nearest-masjid feature.

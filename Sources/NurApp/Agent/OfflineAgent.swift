@@ -22,6 +22,7 @@ struct OfflineAgent: NurAgentRunner {
         "Can I pray sitting down if I'm ill?",
         "Is Dishoom Shoreditch halal?",
         "When is the next prayer?",
+        "Where is the nearest masjid?",
     ]
 
     static let scripts: [Script] = [
@@ -86,7 +87,9 @@ struct OfflineAgent: NurAgentRunner {
         let q = " " + question.lowercased()
         var answer: String
 
-        if q.contains("halal") || q.contains("restaurant") || q.contains("zabiha") {
+        if ["masjid", "mosque", "musalla", "place to pray", "where can i pray", "where to pray"].contains(where: { q.contains($0) }) {
+            answer = await masjids(tools: tools, events: events)
+        } else if q.contains("halal") || q.contains("restaurant") || q.contains("zabiha") {
             answer = await halal(question, events: events)
         } else if q.contains("next prayer") || q.contains("prayer time") || q.contains("when is") && Self.mentionsPrayer(q) {
             answer = prayerTimes()
@@ -105,6 +108,27 @@ struct OfflineAgent: NurAgentRunner {
         events.status(nil)
         try await Self.streamOut(answer, events: events)
         return history + [["role": "assistant", "content": .string(answer)]]
+    }
+
+    /// Offline demo still finds real masjids (Apple Maps needs no key), then writes a short summary.
+    private func masjids(tools: [NurAgentTool], events: AgentEvents) async -> String {
+        events.status(AgentPrompt.statusLabel(forTool: "find_nearby_masjids"))
+        let (out, isError) = await runTool(tools, name: "find_nearby_masjids", input: "{}")
+        events.toolFinished()
+        guard !isError, let j = JSON.parse(out), let results = j["results"]?.array, !results.isEmpty else {
+            return "I couldn't find a masjid near you right now. Check your location in Settings → Salah and try again. 🐾"
+        }
+        let near = j["near"]?.string ?? "you"
+        var lines = ["Here are the closest masjids to \(near):", ""]
+        for (i, r) in results.prefix(3).enumerated() {
+            let name = r["name"]?.string ?? "Masjid"
+            let km = r["distance_km"].flatMap { v -> String? in if case .double(let d) = v { return String(format: "%.1f km", d) }; return v.int.map { "\($0) km" } } ?? ""
+            let walk = r["walk_minutes"]?.int.map { "about \($0) min walk" } ?? ""
+            lines.append("\(i + 1). **\(name)**: \(km), \(walk)")
+        }
+        if let next = j["next_prayer"]?.string { lines += ["", "Next prayer: \(next)."] }
+        lines += ["", "Tap **Directions** on the map card to head over. 🐾"]
+        return lines.joined(separator: "\n")
     }
 
     static func mentionsPrayer(_ q: String) -> Bool {

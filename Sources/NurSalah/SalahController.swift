@@ -30,7 +30,10 @@ public final class SalahController: ObservableObject {
     private(set) var tomorrowTimes: DayTimes?
 
     private var warned = Set<String>()
-    private var locked = Set<String>()
+    /// Prayers already locked for (day+prayer keys). Saved, so quitting and reopening Nur doesn't lock again.
+    private var locked = Set(UserDefaults.standard.stringArray(forKey: "nur.salah.lockedKeys") ?? []) {
+        didSet { UserDefaults.standard.set(Array(locked.suffix(20)), forKey: "nur.salah.lockedKeys") }
+    }
     private var endReminded = Set<String>()
     private var engine: Timer?
     private var lastTicker = Date.distantPast
@@ -159,7 +162,8 @@ public final class SalahController: ObservableObject {
     func tick(force: Bool = false) {
         let now = Date()
         if dayTimes?.day != PrayerCalculator.dayKey(now) {
-            warned.removeAll(); locked.removeAll(); endReminded.removeAll()
+            let today = PrayerCalculator.dayKey(now) + "|"
+            warned.removeAll(); locked = locked.filter { $0.hasPrefix(today) }; endReminded.removeAll()
             exceptions.pruneExpired(now); saveExceptions()
             recalculate(now: now)
         }

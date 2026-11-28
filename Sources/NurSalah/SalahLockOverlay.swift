@@ -58,8 +58,16 @@ final class SalahLockModel: ObservableObject {
 // MARK: - Windows
 
 private final class SalahLockWindow: NSWindow {
+    /// The screen this window must exactly cover. Nothing (SwiftUI sizing included) may change that.
+    var pinnedFrame: NSRect = .zero
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        pinnedFrame == .zero ? frameRect : pinnedFrame
+    }
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        super.setFrame(pinnedFrame == .zero ? frameRect : pinnedFrame, display: flag)
+    }
 }
 
 @MainActor
@@ -78,7 +86,13 @@ final class SalahLockOverlay {
             w.hasShadow = false
             w.isMovable = false
             w.animationBehavior = .none
-            w.contentView = NSHostingView(rootView: SalahLockView(model: model, compact: screen.frame.height < 700))
+            // The hosting view must not size the window to SwiftUI's ideal size: that made the lock taller than
+            // the screen, pushing the text, buttons and emergency link below the bottom edge.
+            let host = NSHostingView(rootView: SalahLockView(model: model, compact: screen.frame.height < 900))
+            host.sizingOptions = []
+            host.autoresizingMask = [.width, .height]
+            w.contentView = host
+            w.pinnedFrame = screen.frame
             w.setFrame(screen.frame, display: true)
             w.alphaValue = 0
             if i == 0 { w.makeKeyAndOrderFront(nil) } else { w.orderFrontRegardless() }
@@ -219,6 +233,7 @@ struct SalahLockView: View {
             }
             .padding(22)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: pieces

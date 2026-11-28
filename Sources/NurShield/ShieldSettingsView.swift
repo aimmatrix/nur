@@ -132,12 +132,12 @@ public struct ShieldSettingsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(shield.log.prefix(40)) { e in
                         HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: e.kind == .blockedSite ? "globe" : "play.rectangle")
+                            Image(systemName: e.kind == .blockedSite ? "globe" : e.kind == .warnedVideo ? "exclamationmark.bubble" : "play.rectangle")
                                 .foregroundStyle(NurTheme.gold).frame(width: 16)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(e.title ?? e.url ?? "Blocked")
                                     .font(.system(size: 12.5, weight: .medium, design: .rounded)).foregroundStyle(NurTheme.cream).lineLimit(1)
-                                Text("\(e.kind == .blockedSite ? "Site" : "Video")\(e.location.map { " · \($0)" } ?? "") · \(e.reason)")
+                                Text("\(e.kind == .blockedSite ? "Site" : e.kind == .warnedVideo ? "Warned" : "Video")\(e.location.map { " · \($0)" } ?? "") · \(e.reason)")
                                     .font(.system(size: 11, design: .rounded)).foregroundStyle(NurTheme.muted).lineLimit(2)
                             }
                             Spacer(minLength: 4)

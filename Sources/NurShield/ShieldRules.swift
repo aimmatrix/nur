@@ -17,18 +17,29 @@ enum ShieldRules {
 
     static let rules: [ShieldCategory: CategoryRules] = [
         .sexual: CategoryRules(
-            strong: PhraseMatcher(["porn", "porno", "pornhub", "xxx", "nsfw", "onlyfans", "nude", "nudes", "nudity",
-                                   "naked", "hentai", "sex scene", "sex tape", "stripper", "striptease", "erotic", "18+"]),
-            weak: PhraseMatcher(["sexy", "sex", "hot girls", "hot girl", "bikini", "lingerie", "twerk", "twerking",
-                                 "thirst trap", "seductive", "booty", "strip club", "playboy", "adult only", "onlyfan",
-                                 "try on haul", "sensual", "kissing scene", "bed scene", "uncensored", "body count"])),
+            strong: PhraseMatcher(["porn", "porno", "pornhub", "pornography", "xxx", "nsfw", "onlyfans", "nude", "nudes",
+                                   "nudity", "naked", "topless", "hentai", "sex scene", "sex scenes", "sex tape", "sex video",
+                                   "stripper", "strippers", "striptease", "erotic", "erotica", "18+", "explicit scene",
+                                   "camgirl", "cam girl", "fansly", "xvideos", "xhamster", "rule34", "rule 34", "milf",
+                                   "lewd", "nip slip", "wardrobe malfunction", "no bra", "braless", "see through",
+                                   "see-through", "softcore", "hardcore porn", "adult film", "adult video", "fetish"]),
+            weak: PhraseMatcher(["sexy", "sex", "hot girls", "hot girl", "bikini", "bikinis", "lingerie", "twerk",
+                                 "twerking", "thirst trap", "seductive", "seduce", "booty", "strip club", "playboy",
+                                 "adult only", "adults only", "onlyfan", "try on haul", "sensual", "kissing scene",
+                                 "bed scene", "body count", "hot scene", "steamy", "spicy scene", "only fans", "big boobs",
+                                 "boobs", "cleavage", "panties", "thong", "bathing suit try on", "swimsuit try on",
+                                 "skinny dipping", "pole dance", "pole dancing", "lap dance", "hookup culture"])),
         .violence: CategoryRules(
-            strong: PhraseMatcher(["gore", "beheading", "beheaded", "graphic violence", "massacre", "execution video",
-                                   "dead body", "dead bodies", "torture", "snuff"]),
-            weak: PhraseMatcher(["murder", "murdered", "brutal", "bloody", "street fight", "fight compilation",
+            strong: PhraseMatcher(["beheading", "beheaded", "graphic violence", "massacre", "execution video",
+                                   "dead body", "dead bodies", "torture", "torture video", "snuff", "corpse", "corpses",
+                                   "dismembered", "decapitated", "decapitation", "mutilated", "murder caught on camera",
+                                   "kill compilation", "brutal murder", "brutal killing"]),
+            weak: PhraseMatcher(["murder", "murdered", "brutal", "bloody", "bloodbath", "street fight", "fight compilation",
                                  "knockout compilation", "stabbing", "stabbed", "shot dead", "gunfight",
                                  "mass shooting", "killed on camera", "brutally", "school shooting", "serial killer",
-                                 "true crime", "war footage", "combat footage", "gang fight", "hood fight"])),
+                                 "true crime", "war footage", "combat footage", "gang fight", "hood fight", "bodycam",
+                                 "body cam footage", "shootout", "knife attack", "beaten to death", "car crash compilation",
+                                 "fatal crash", "brawl", "brawls", "most violent", "violent fight", "blood everywhere"])),
         .gambling: CategoryRules(
             strong: PhraseMatcher(["casino", "online casino", "gambling", "bet365", "stake.com", "slot machine", "roulette",
                                    "sports betting", "betting tips"]),
@@ -76,25 +87,142 @@ enum ShieldRules {
                                                     "tilawah", "adhan", "azan", "dua", "naat", "vocals only", "no music",
                                                     "without music", "voice only", "dhikr"])
 
-    /// Classifies one item with rules only. Returns the first hit among `categories`, or nil.
-    static func classify(_ item: ClassifyItem, categories: Set<ShieldCategory>) -> Hit? {
+    // MARK: News and gore
+
+    /// Gore-seeking words: blocked as violence even from a news channel.
+    static let goreSeeking = PhraseMatcher(["gore", "gory", "gruesome", "bestgore", "liveleak", "uncensored footage",
+                                            "uncensored video", "uncensored clip", "real death", "real deaths",
+                                            "death caught on camera", "deaths caught on camera", "dying on camera",
+                                            "died on camera", "people dying", "death compilation", "execution video",
+                                            "beheading video", "snuff", "graphic footage", "graphic video", "graphic clip",
+                                            "graphic content", "graphic images", "graphic scenes", "graphic violence",
+                                            "no blur", "unblurred", "dismembered", "decapitated", "decapitation"])
+    /// "graphic" on its own counts as gore only next to violence or footage words ("graphic design" is fine).
+    static let graphicWord = PhraseMatcher(["graphic"])
+    static let footageWords = PhraseMatcher(["footage", "video", "clip", "clips", "warning", "content", "scenes",
+                                             "uncensored", "fight", "attack", "shooting", "killed", "dead", "blood"])
+
+    /// Well-known news channels (matched against the channel name).
+    static let newsChannels = PhraseMatcher([
+        "bbc news", "bbc world service", "bbc newsnight", "bbc news arabic", "bbc urdu", "sky news", "al jazeera english",
+        "al jazeera", "aljazeera", "cnn", "cnn international", "reuters", "associated press", "ap archive", "the guardian",
+        "guardian news", "channel 4 news", "itv news", "nbc news", "abc news", "abc news (australia)", "cbs news",
+        "cbs evening news", "dw news", "dw", "france 24 english", "france 24", "trt world", "middle east eye", "pbs newshour",
+        "lbc", "lbc news", "gb news", "times radio", "bloomberg", "bloomberg television", "bloomberg originals", "cna",
+        "cna insider", "wion", "ndtv", "ndtv world", "msnbc", "fox news", "cnbc", "cnbc international", "euronews",
+        "euronews english", "the telegraph", "the independent", "financial times", "the economist", "vice news",
+        "wall street journal", "the wall street journal", "new york times", "the new york times", "washington post",
+        "the washington post", "nbc nightly news", "good morning america", "60 minutes", "frontline pbs",
+        "pbs news", "global news", "cbc news", "cbc news: the national", "ctv news", "rte news", "sbs news", "9 news australia",
+        "7news australia", "trt", "anadolu", "dawn news", "geo news", "ary news", "the hindu", "india today", "aaj tak",
+        "times of india", "hindustan times", "arab news", "al arabiya", "al arabiya english", "skynews",
+        "sky news australia", "news18", "abc news in-depth", "trt world now", "5 news", "channel 5 news",
+    ])
+    /// News cues in a title or description.
+    static let newsCues = PhraseMatcher(["breaking", "breaking news", "live:", "live updates", "live coverage", "news",
+                                         "newsnight", "news at ten", "report", "reports", "reporting", "update", "updates",
+                                         "explained", "analysis", "latest", "press conference", "killed in", "strike on",
+                                         "strikes on", "ceasefire", "bulletin", "headlines", "newsroom", "correspondent",
+                                         "eyewitness", "minister", "prime minister", "president", "government", "un says",
+                                         "officials say", "police say", "investigation", "inquiry", "arrested", "charged with",
+                                         "sentenced", "court hears", "on trial", "local news"])
+    /// War / attack / crime words that make a news video distressing (warned, not hidden).
+    static let distressing = PhraseMatcher(["war", "wars", "warzone", "war zone", "attack", "attacks", "attacked", "killed",
+                                            "kills", "killing", "killings", "dead", "deaths", "death toll", "bomb", "bombs",
+                                            "bombing", "bombings", "bombed", "airstrike", "airstrikes", "air strike",
+                                            "air strikes", "strike on", "strikes on", "missile", "missiles", "drone strike",
+                                            "shelling", "shot", "shooting", "shootings", "gunman", "gunmen", "gunfire",
+                                            "stabbing", "stabbed", "massacre", "genocide", "invasion", "hostage",
+                                            "hostages", "terror", "terrorist", "terrorism", "explosion", "blast",
+                                            "casualties", "injured", "wounded", "injuries", "riot", "riots", "violence",
+                                            "violent", "murder", "murdered", "conflict", "fighting", "battle", "troops",
+                                            "army", "military", "assault", "raid", "crime", "abuse", "famine", "refugees"])
+
+    static let newsReason = "Distressing news: may show violence or injuries"
+
+    /// True when the channel is a known news outlet or the title/description reads like news.
+    static func isNews(_ item: ClassifyItem) -> Bool {
+        let channel = (item.channel ?? "").trimmingCharacters(in: .whitespaces)
+        if !channel.isEmpty, newsChannels.contains(in: channel) { return true }
+        let text = item.title + " \u{2022} " + String((item.description ?? "").prefix(300))
+        return newsCues.contains(in: text)
+    }
+
+    /// The gore-seeking term in the title or channel name, if any.
+    static func goreTerm(in head: String) -> String? {
+        if let t = goreSeeking.firstMatch(in: head) { return t }
+        if graphicWord.contains(in: head), footageWords.contains(in: head) || distressing.contains(in: head)
+            || rules[.violence]?.weak.contains(in: head) == true { return "graphic" }
+        return nil
+    }
+
+    // MARK: Verdict
+
+    struct Verdict: Equatable, Sendable {
+        var level: ShieldLevel
+        /// A `ShieldCategory` raw value, or "news".
+        var category: String?
+        var term: String?
+        var reason: String?
+
+        static let allow = Verdict(level: .allow)
+    }
+
+    /// The three-level rules verdict: the first block wins, then the first warn, else allow.
+    static func judge(_ item: ClassifyItem, categories: Set<ShieldCategory>) -> Verdict {
         let head = [item.title, item.channel ?? ""].joined(separator: " \u{2022} ")
         let description = String((item.description ?? "").prefix(600))
+        let news = isNews(item)
+        var warn: Verdict?
+        // Gore-seeking titles are named as violence first, even when another category also matches ("graphic … 18+").
+        if categories.contains(.violence), let t = goreTerm(in: head) { return block(.violence, t) }
 
         for category in ShieldCategory.allCases where categories.contains(category) {
-            guard let r = rules[category] else { continue }
-            if category == .music, musicExempt.contains(in: head) { continue }
-            if let t = r.strong.firstMatch(in: head) ?? r.weak.firstMatch(in: head) {
-                if category == .gambling, isFalseGamblingHit(term: t, text: head) { continue }
-                return Hit(category: category, term: t)
+            if category == .violence {
+                guard let r = rules[.violence] else { continue }
+                let hit = r.strong.firstMatch(in: head) ?? r.weak.firstMatch(in: head)
+                    ?? (description.isEmpty ? nil : r.strong.firstMatch(in: description))
+                if news {
+                    if warn == nil, let t = hit ?? distressing.firstMatch(in: head) {
+                        warn = Verdict(level: .warn, category: "news", term: t, reason: newsReason)
+                    }
+                    continue
+                }
+                if let hit { return block(.violence, hit) }
+                continue
             }
-            if category == .profanity, let t = obfuscated(in: head) { return Hit(category: .profanity, term: t) }
-            if !description.isEmpty, let t = r.strong.firstMatch(in: description) {
-                if category == .music { continue }   // descriptions credit music too often
-                return Hit(category: category, term: t)
+            guard let hit = categoryHit(category, head: head, description: description) else { continue }
+            // A scary word in a news title ("terrifying moment…") is a warning, not horror content.
+            if category == .horror, news, rules[.horror]?.strong.contains(in: head) != true {
+                if warn == nil { warn = Verdict(level: .warn, category: "news", term: hit, reason: newsReason) }
+                continue
             }
+            return block(category, hit)
         }
+        return warn ?? .allow
+    }
+
+    private static func block(_ c: ShieldCategory, _ term: String) -> Verdict {
+        Verdict(level: .block, category: c.rawValue, term: term, reason: Hit(category: c, term: term).reason)
+    }
+
+    private static func categoryHit(_ category: ShieldCategory, head: String, description: String) -> String? {
+        guard let r = rules[category] else { return nil }
+        if category == .music, musicExempt.contains(in: head) { return nil }
+        if let t = r.strong.firstMatch(in: head) ?? r.weak.firstMatch(in: head) {
+            if category == .gambling, isFalseGamblingHit(term: t, text: head) { return nil }
+            return t
+        }
+        if category == .profanity, let t = obfuscated(in: head) { return t }
+        if category != .music, !description.isEmpty, let t = r.strong.firstMatch(in: description) { return t }
         return nil
+    }
+
+    /// Rules only, blocks only (older callers). Returns the blocking hit, or nil for allow / warn.
+    static func classify(_ item: ClassifyItem, categories: Set<ShieldCategory>) -> Hit? {
+        let v = judge(item, categories: categories)
+        guard v.level == .block, let c = v.category.flatMap(ShieldCategory.init(rawValue:)), let t = v.term else { return nil }
+        return Hit(category: c, term: t)
     }
 
     private static func obfuscated(in text: String) -> String? {

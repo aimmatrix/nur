@@ -178,13 +178,13 @@ public final class ShieldController: ObservableObject {
 
     public var blocksToday: Int {
         let start = Calendar.current.startOfDay(for: Date())
-        return log.filter { $0.date >= start }.count
+        return log.filter { $0.date >= start && $0.kind != .warnedVideo }.count
     }
 
     // MARK: Events
 
     func handle(_ ev: BridgeEvent) {
-        let kind: ShieldBlockEntry.Kind = ev.type == "blocked_site" ? .blockedSite : .blockedVideo
+        let kind: ShieldBlockEntry.Kind = ShieldBlockEntry.Kind(rawValue: ev.type) ?? .blockedVideo
         let entry = ShieldBlockEntry(kind: kind, url: ev.url.map { String($0.prefix(500)) },
                                      title: ev.title.map { String($0.prefix(200)) },
                                      reason: String((ev.reason?.isEmpty == false ? ev.reason! : "Blocked by the shield").prefix(200)),
@@ -192,7 +192,15 @@ public final class ShieldController: ObservableObject {
         log.insert(entry, at: 0)
         if log.count > Self.maxLog { log.removeLast(log.count - Self.maxLog) }
         store.save(log: log)
-        react()
+        if kind == .warnedVideo { reactToWarning() } else { react() }
+    }
+
+    /// A warning is gentler than a block: one unsure look, no hiss.
+    private func reactToWarning() {
+        guard Date().timeIntervalSince(lastAnimation) > 4 else { return }
+        lastAnimation = Date()
+        reactionTask?.cancel()
+        bus.flash(.unsure, seconds: 1.8)
     }
 
     /// Paws over the eyes, then a hiss. Throttled so a feed full of blocked tiles is one reaction.
@@ -222,7 +230,12 @@ public final class ShieldController: ObservableObject {
                 self?.bridgeConfig ?? BridgeConfig(settings: ShieldSettings(), kidsMode: false)
             },
             classify: { items in
-                let settings = await MainActor.run { [weak self] in self?.settings ?? ShieldSettings() }
+                let settings = await MainActor.run { [weak self] () -> ShieldSettings in
+                    guard let self else { return ShieldSettings() }
+                    var s = self.settings
+                    s.kidsMode = self.bus.kidsMode      // kids mode turns warnings into blocks
+                    return s
+                }
                 return await classifier.classify(items, settings: settings)
             },
             event: { @MainActor [weak self] ev in self?.handle(ev) },

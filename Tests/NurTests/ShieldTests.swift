@@ -86,6 +86,115 @@ final class ShieldRulesTests: XCTestCase {
         XCTAssertEqual(r[1].category, "horror")
     }
 
+    // MARK: Three levels: news vs violence vs gore vs explicit
+
+    private func judge(_ title: String, channel: String? = nil, desc: String? = nil,
+                       _ cats: Set<ShieldCategory>? = nil) -> ShieldRules.Verdict {
+        ShieldRules.judge(ClassifyItem(id: "x", title: title, channel: channel, description: desc), categories: cats ?? all)
+    }
+
+    /// The same cases run against extension/rules.js (extension/tools/test_rules.mjs), so both rule sets stay in sync.
+    func testSharedRuleCases() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("extension/tools/rule_cases.json")
+        struct Case: Decodable { let title: String; let channel: String?; let categories: [String]?; let level: String; let category: String? }
+        struct File: Decodable { let cases: [Case] }
+        let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
+        XCTAssertGreaterThan(file.cases.count, 20)
+        for c in file.cases {
+            let cats = c.categories.map { Set($0.compactMap(ShieldCategory.init(rawValue:))) } ?? all
+            let v = judge(c.title, channel: c.channel?.isEmpty == true ? nil : c.channel, cats)
+            XCTAssertEqual(v.level.rawValue, c.level, "\(c.title) [\(c.channel ?? "")] -> \(v)")
+            if let cat = c.category { XCTAssertEqual(v.category, cat, c.title) }
+        }
+    }
+
+    func testNewsIsAWarningNotViolence() {
+        let v = judge("Israel-Gaza war: what we know so far", channel: "BBC News")
+        XCTAssertEqual(v.level, .warn)
+        XCTAssertEqual(v.category, "news")
+        XCTAssertEqual(v.reason, "Distressing news: may show violence or injuries")
+        XCTAssertEqual(judge("Stabbing in Leeds: police appeal", channel: "ITV News").level, .warn)
+        XCTAssertEqual(judge("Stabbing compilation caught on camera").level, .block)     // not news
+        XCTAssertEqual(judge("War in Sudan", channel: "Middle East Eye").level, .warn)
+        XCTAssertEqual(judge("Weekend weather", channel: "BBC News").level, .allow)     // news, nothing distressing
+        // A disabled violence category means no news warnings either.
+        XCTAssertEqual(judge("War in Sudan", channel: "Middle East Eye", [.gambling]).level, .allow)
+    }
+
+    func testGoreIsBlockedEvenFromNews() {
+        XCTAssertEqual(judge("GRAPHIC: uncensored footage of the attack", channel: "Sky News").level, .block)
+        XCTAssertEqual(judge("Real death caught on camera", channel: "CNN").category, "violence")
+        XCTAssertEqual(judge("Graphic design tutorial").level, .allow)
+        XCTAssertEqual(judge("Graphic novel review: Maus").level, .allow)
+    }
+
+    func testExplicitIsBlockedEvenFromNews() {
+        XCTAssertEqual(judge("Nude protest outside the embassy", channel: "Reuters").category, "sexual")
+        XCTAssertEqual(judge("Breaking: sex tape leaked", channel: "").category, "sexual")
+        XCTAssertEqual(judge("Topless beach vlog").category, "sexual")
+        XCTAssertEqual(judge("Essex vs Sussex cricket highlights").level, .allow)
+        XCTAssertEqual(judge("Sussex sexton history").level, .allow)                    // whole words only
+    }
+
+    func testKidsModeTurnsWarningsIntoBlocks() async {
+        let classifier = ShieldClassifier(llm: { nil })
+        let items = [ClassifyItem(id: "n", title: "Missile strike on Kyiv kills 12", channel: "Sky News"),
+                     ClassifyItem(id: "g", title: "Casino slots big win"),
+                     ClassifyItem(id: "q", title: "Surah Al-Kahf recitation")]
+        var settings = ShieldSettings()
+        let normal = await classifier.classify(items, settings: settings)
+        XCTAssertEqual(normal.map(\.level), [.warn, .block, .allow])
+        XCTAssertEqual(normal.map(\.block), [false, true, false])     // older extensions show a warned item
+        XCTAssertEqual(normal[0].category, "news")
+        settings.kidsMode = true
+        let kids = await classifier.classify(items, settings: settings)
+        XCTAssertEqual(kids.map(\.level), [.warn, .block, .allow])
+        XCTAssertEqual(kids.map(\.block), [true, true, false])
+    }
+
+    func testLLMOutputParsing() {
+        let items = [ClassifyItem(id: "1", title: "Ukraine frontline report", channel: "BBC News"),
+                     ClassifyItem(id: "2", title: "Something unsettling"),
+                     ClassifyItem(id: "3", title: "Clip"),
+                     ClassifyItem(id: "4", title: "A quiet walk"),
+                     ClassifyItem(id: "5", title: "Old format"),
+                     ClassifyItem(id: "6", title: "Frontline clip", channel: "Sky News"),
+                     ClassifyItem(id: "7", title: "Graphic frontline footage", channel: "Sky News")]
+        let text = #"""
+        Here you go:
+        [{"id":"1","level":"warn","category":"news","reason":"war report"},
+         {"id":"2","level":"block","category":"horror","reason":"creepy"},
+         {"id":"3","level":"block","category":"music","reason":"song"},
+         {"id":"4","level":"allow","category":null,"reason":"fine"},
+         {"id":"5","block":true,"category":"gambling","reason":"betting"},
+         {"id":"6","level":"block","category":"violence","reason":"combat"},
+         {"id":"7","level":"BLOCK","category":"violence","reason":"gore"},
+         {"id":"zz","level":"block","category":"sexual"}]
+        """#
+        let r = Dictionary(uniqueKeysWithValues: ShieldClassifier.parseLLM(text, allowed: all, items: items).map { ($0.id, $0) })
+        XCTAssertEqual(r.count, 7)                       // unknown id dropped
+        XCTAssertEqual(r["1"]?.level, .warn); XCTAssertEqual(r["1"]?.category, "news")
+        XCTAssertEqual(r["2"]?.level, .block); XCTAssertEqual(r["2"]?.category, "horror")
+        XCTAssertEqual(r["3"]?.level, .allow)            // music not enabled
+        XCTAssertEqual(r["4"]?.level, .allow)
+        XCTAssertEqual(r["5"]?.level, .block)            // older {"block":true} format still works
+        XCTAssertEqual(r["6"]?.level, .warn)             // news is never blocked as violence…
+        XCTAssertEqual(r["7"]?.level, .block)            // …unless it is gore-seeking
+        XCTAssertTrue(ShieldClassifier.parseLLM("no json here", allowed: all, items: items).isEmpty)
+        XCTAssertEqual(ShieldClassifier.parseLLM(text, allowed: [.gambling], items: items).first { $0.id == "1" }?.level, .allow)
+        XCTAssertTrue(ShieldClassifier.llmSystem.contains("warn"))
+    }
+
+    func testResultJSONHasLevelAndDecodesOldShape() throws {
+        let data = try JSONEncoder().encode(ClassifyResult(id: "a", level: .warn, reason: "r", category: "news"))
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(obj["level"] as? String, "warn")
+        XCTAssertEqual(obj["block"] as? Bool, false)
+        let old = try JSONDecoder().decode(ClassifyResult.self, from: Data(#"{"id":"b","block":true}"#.utf8))
+        XCTAssertEqual(old.level, .block)
+    }
+
     func testDomainNormalize() {
         XCTAssertEqual(ShieldDomain.normalize("https://www.Example.com/path?q=1"), "example.com")
         XCTAssertEqual(ShieldDomain.normalize("sub.site.co.uk:8080"), "sub.site.co.uk")
@@ -176,10 +285,16 @@ final class ShieldBridgeTests: XCTestCase {
         XCTAssertEqual(results?[0]["block"] as? Bool, true)
         XCTAssertNotNil(results?[0]["reason"] as? String)
         XCTAssertEqual(results?[1]["block"] as? Bool, false)
+        XCTAssertEqual(results?[0]["level"] as? String, "block")
+        XCTAssertEqual(results?[1]["level"] as? String, "allow")
 
         let ev = await r.handle(request("POST", "/event", body: #"{"type":"blocked_site","url":"https://bad.example","title":"bad","reason":"Gambling"}"#))
         XCTAssertEqual(ev.status, 200)
         XCTAssertEqual(box.events.first?.type, "blocked_site")
+
+        let warned = await r.handle(request("POST", "/event", body: #"{"type":"warned_video","url":"https://youtube.com/watch?v=n","title":"news","reason":"Distressing news"}"#))
+        XCTAssertEqual(warned.status, 200)
+        XCTAssertEqual(box.events.last?.type, "warned_video")
 
         let badEvent = await r.handle(request("POST", "/event", body: #"{"type":"party"}"#))
         XCTAssertEqual(badEvent.status, 400)
@@ -218,6 +333,19 @@ final class ShieldBridgeTests: XCTestCase {
         XCTAssertEqual(reloaded.log.count, 1)
         XCTAssertEqual(reloaded.settings.blockedDomains, ["bad-site.com"])
         XCTAssertTrue(reloaded.settings.categories.contains(.music))
+    }
+
+    @MainActor
+    func testControllerLogsWarningsWithAnUnsureLook() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nur-shield-warn-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let bus = NurBus()
+        let c = ShieldController(store: ShieldStore(directory: dir), classifier: ShieldClassifier(llm: { nil }), bus: bus)
+        c.handle(BridgeEvent(type: "warned_video", url: "https://youtube.com/watch?v=n", title: "War report",
+                             reason: "Distressing news", location: "watch"))
+        XCTAssertEqual(c.log.first?.kind, .warnedVideo)
+        XCTAssertEqual(bus.mood, .unsure)
+        XCTAssertEqual(c.blocksToday, 0)                // warnings are not blocks
     }
 
     func testToolsAreExposed() async {

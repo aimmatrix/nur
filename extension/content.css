@@ -38,3 +38,68 @@
 .nur-overlay.nur-big span { font-size: 14px; -webkit-line-clamp: 3; }
 @keyframes nur-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .nur-overlay .nur-cat { animation: none; } }
+
+/* ---------- Warned tiles: soft blur + "Sensitive news · tap to view" ---------- */
+.nur-warned { position: relative !important; }
+.nur-warned > *:not(.nur-warn) {
+  filter: blur(9px) saturate(0.6) !important;
+  pointer-events: none !important;
+  user-select: none !important;
+}
+.nur-warn {
+  position: absolute; inset: 0; z-index: 2147483000;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 12px; cursor: pointer; background: rgba(14, 13, 18, 0.28);
+  font-family: "Nunito", ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+}
+.nur-warn:focus-visible { outline: 2px solid #F2B640; outline-offset: 2px; }
+.nur-warn-chip {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; max-width: 90%;
+  background: rgba(14, 13, 18, 0.88); color: #F7F0E3; border: 1px solid rgba(242, 182, 64, 0.55);
+  border-radius: 999px; font-size: 12.5px; font-weight: 700; letter-spacing: 0.1px; white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); transition: transform .15s ease, border-color .15s ease;
+}
+.nur-warn:hover .nur-warn-chip { transform: translateY(-1px); border-color: #F2B640; }
+.nur-warn-dot { width: 7px; height: 7px; border-radius: 50%; background: #F2B640; flex: 0 0 auto; }
+
+/* ---------- Nur modal ---------- */
+.nur-modal-backdrop {
+  position: fixed; inset: 0; z-index: 2147483647;
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(14, 13, 18, 0.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  font-family: "Nunito", ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+  animation: nur-fade .18s ease-out;
+}
+.nur-modal {
+  width: min(400px, 100%); box-sizing: border-box; text-align: center;
+  background: #0E0D12; color: #F7F0E3; border: 1px solid #3A3542; border-radius: 22px;
+  padding: 22px 24px 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(242, 182, 64, 0.08) inset;
+  animation: nur-pop .22s cubic-bezier(.2, 1.3, .4, 1);
+}
+.nur-modal-cat { width: 96px; height: 96px; display: block; margin: -2px auto 6px; animation: nur-bob 2.6s ease-in-out infinite; }
+.nur-modal h2 {
+  margin: 0 0 6px; font-family: "Baloo 2", ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+  font-size: 22px; font-weight: 800; color: #F2B640; letter-spacing: 0.2px; line-height: 1.2;
+}
+.nur-modal p { margin: 0; }
+.nur-modal-msg { font-size: 15px; line-height: 1.45; color: #F7F0E3; }
+.nur-modal-title {
+  margin-top: 10px !important; font-size: 12.5px; line-height: 1.35; color: #B9B2A6;
+  overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.nur-modal-ask { margin-top: 10px !important; font-size: 14px; font-weight: 700; color: #F2B640; }
+.nur-modal-actions { display: flex; gap: 10px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
+.nur-mbtn {
+  font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; min-width: 128px;
+  border-radius: 999px; padding: 9px 18px; border: 1px solid #3A3542; background: transparent; color: #F7F0E3;
+  transition: border-color .15s ease, transform .15s ease;
+}
+.nur-mbtn:hover { border-color: #F2B640; transform: translateY(-1px); }
+.nur-mbtn:focus-visible { outline: 2px solid #F2B640; outline-offset: 2px; }
+.nur-mbtn-back { background: #F2B640; color: #2A2320; border-color: #F2B640; }
+.nur-modal-backdrop[data-kind="warn"] .nur-mbtn-back { background: transparent; color: #F7F0E3; border-color: #3A3542; }
+.nur-modal-backdrop[data-kind="warn"] .nur-mbtn-watch { background: #F2B640; color: #2A2320; border-color: #F2B640; }
+@keyframes nur-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nur-pop { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .nur-modal-cat, .nur-modal, .nur-modal-backdrop { animation: none; } }
+.nur-modal-backdrop .nur-modal-actions .nur-mbtn-back:only-child { background: #F2B640; color: #2A2320; border-color: #F2B640; }

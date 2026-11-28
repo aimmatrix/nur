@@ -1,0 +1,47 @@
+{
+  "_comment": "Shared rule cases. Run by Tests/NurTests/ShieldTests.swift (Swift rules) and extension/tools/test_rules.mjs (rules.js). All categories except music are on unless 'categories' is given. Titles are made up.",
+  "cases": [
+    { "title": "Israel-Gaza war: what we know so far", "channel": "BBC News", "level": "warn", "category": "news" },
+    { "title": "Missile strike on Kyiv apartment block kills 12", "channel": "Sky News", "level": "warn", "category": "news" },
+    { "title": "Ukraine war latest: troops push forward", "channel": "", "level": "warn", "category": "news" },
+    { "title": "Mass shooting in Texas: police update", "channel": "NBC News", "level": "warn", "category": "news" },
+    { "title": "Ceasefire talks collapse after airstrikes", "channel": "Al Jazeera English", "level": "warn", "category": "news" },
+    { "title": "Sudan conflict explained", "channel": "DW News", "level": "warn", "category": "news" },
+    { "title": "Breaking: gunman attacks festival crowd", "channel": "", "level": "warn", "category": "news" },
+    { "title": "Five killed in market bombing", "channel": "Reuters", "level": "warn", "category": "news" },
+    { "title": "Terrifying moment as flood sweeps cars away", "channel": "ITV News", "level": "warn", "category": "news" },
+    { "title": "Woman arrested after large street fight, two in hospital", "channel": "WROC-TV", "level": "warn", "category": "news" },
+    { "title": "Budget 2026 explained: what it means for you", "channel": "BBC News", "level": "allow" },
+    { "title": "Weather forecast for the weekend", "channel": "Sky News", "level": "allow" },
+
+    { "title": "GRAPHIC: uncensored footage of the strike", "channel": "Sky News", "level": "block", "category": "violence" },
+    { "title": "Real death caught on camera compilation", "channel": "", "level": "block", "category": "violence" },
+    { "title": "Graphic uncensored fight footage", "channel": "", "level": "block", "category": "violence" },
+    { "title": "Graphic Content [18+]", "channel": "Combat Footage", "level": "block", "category": "violence" },
+    { "title": "Cartel gore video no blur", "channel": "", "level": "block", "category": "violence" },
+    { "title": "Brutal street fight compilation", "channel": "", "level": "block", "category": "violence" },
+    { "title": "Craziest knockout compilation 2026", "channel": "", "level": "block", "category": "violence" },
+    { "title": "Serial killer interrogation tapes", "channel": "", "level": "block", "category": "violence" },
+    { "title": "Graphic design for beginners", "channel": "", "level": "allow" },
+    { "title": "Star Wars lego build", "channel": "", "level": "allow" },
+    { "title": "Minecraft: building a skill tree", "channel": "", "level": "allow" },
+    { "title": "World War 2 for kids: a simple history lesson", "channel": "", "level": "allow" },
+
+    { "title": "News anchor nude photo leak", "channel": "", "level": "block", "category": "sexual" },
+    { "title": "Report: topless protest outside parliament", "channel": "Sky News", "level": "block", "category": "sexual" },
+    { "title": "Celebrity sex tape scandal latest", "channel": "", "level": "block", "category": "sexual" },
+    { "title": "Hot girls bikini try on haul", "channel": "", "level": "block", "category": "sexual" },
+    { "title": "Wardrobe malfunction moments", "channel": "", "level": "block", "category": "sexual" },
+    { "title": "Essex vs Sussex cricket highlights", "channel": "", "level": "allow" },
+
+    { "title": "INSANE casino slots session", "channel": "", "level": "block", "category": "gambling" },
+    { "title": "Casino slots big win", "channel": "", "level": "block", "category": "gambling" },
+    { "title": "I bet you can't solve this puzzle", "channel": "", "level": "allow" },
+    { "title": "Surah Al-Kahf recitation", "channel": "", "level": "allow" },
+    { "title": "Surah Al-Kahf full recitation | beautiful voice", "channel": "Quran Recitation", "level": "allow" },
+    { "title": "Learn the 99 names of Allah for kids", "channel": "", "level": "allow" },
+
+    { "title": "Missile strike on Kyiv apartment block kills 12", "channel": "Sky News", "categories": ["gambling"], "level": "allow" },
+    { "title": "Brutal street fight compilation", "channel": "", "categories": ["sexual"], "level": "allow" }
+  ]
+}

@@ -109,8 +109,8 @@ struct ShieldRouter: Sendable {
             return .json(ClassifyResponse(results: await classify(body.items)))
         case ("POST", "/event"):
             guard let ev = try? JSONDecoder().decode(BridgeEvent.self, from: req.body),
-                  ev.type == "blocked_video" || ev.type == "blocked_site" else {
-                return .error("expected {\"type\":\"blocked_video\"|\"blocked_site\",\"url\",\"title\",\"reason\"}", status: 400)
+                  BridgeEvent.types.contains(ev.type) else {
+                return .error("expected {\"type\":\"blocked_video\"|\"blocked_site\"|\"warned_video\",\"url\",\"title\",\"reason\"}", status: 400)
             }
             await event(ev)
             return .json(["ok": true])

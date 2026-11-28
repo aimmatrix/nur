@@ -47,6 +47,14 @@ public enum ShieldCategory: String, CaseIterable, Codable, Sendable, Identifiabl
     }
 }
 
+/// What the shield does with one video: show it, show it behind a soft warning, or hide it.
+public enum ShieldLevel: String, Codable, Sendable, Comparable {
+    case allow, warn, block
+
+    private var rank: Int { self == .allow ? 0 : self == .warn ? 1 : 2 }
+    public static func < (a: ShieldLevel, b: ShieldLevel) -> Bool { a.rank < b.rank }
+}
+
 public struct ShieldSettings: Codable, Sendable, Equatable {
     public var enabled: Bool = true
     public var kidsMode: Bool = false
@@ -78,6 +86,7 @@ public struct ShieldBlockEntry: Codable, Sendable, Identifiable, Hashable {
     public enum Kind: String, Codable, Sendable {
         case blockedVideo = "blocked_video"
         case blockedSite = "blocked_site"
+        case warnedVideo = "warned_video"
     }
     public var id: UUID
     public var date: Date
@@ -132,11 +141,36 @@ public struct ClassifyRequest: Codable, Sendable {
 
 public struct ClassifyResult: Codable, Sendable, Hashable {
     public var id: String
+    /// Kept for older extensions: true means "hide it". A warn is `false` (or `true` in kids mode).
     public var block: Bool
     public var reason: String?
+    /// A `ShieldCategory` raw value, or "news" for a distressing-news warning.
     public var category: String?
-    public init(id: String, block: Bool, reason: String? = nil, category: String? = nil) {
+    public var level: ShieldLevel
+
+    public init(id: String, block: Bool, reason: String? = nil, category: String? = nil, level: ShieldLevel? = nil) {
         self.id = id; self.block = block; self.reason = reason; self.category = category
+        self.level = level ?? (block ? .block : .allow)
+    }
+
+    public init(id: String, level: ShieldLevel, reason: String? = nil, category: String? = nil) {
+        self.init(id: id, block: level == .block, reason: reason, category: category, level: level)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        block = try c.decodeIfPresent(Bool.self, forKey: .block) ?? false
+        reason = try c.decodeIfPresent(String.self, forKey: .reason)
+        category = try c.decodeIfPresent(String.self, forKey: .category)
+        level = try c.decodeIfPresent(ShieldLevel.self, forKey: .level) ?? (block ? .block : .allow)
+    }
+
+    /// Kids mode: a warning behaves like a block (no "Watch anyway"), so `block` turns true. `level` stays "warn".
+    func applying(kidsMode: Bool) -> ClassifyResult {
+        var r = self
+        r.block = level == .block || (kidsMode && level == .warn)
+        return r
     }
 }
 
@@ -145,11 +179,13 @@ public struct ClassifyResponse: Codable, Sendable {
 }
 
 public struct BridgeEvent: Codable, Sendable {
-    public var type: String          // "blocked_video" | "blocked_site"
+    public var type: String          // "blocked_video" | "blocked_site" | "warned_video"
     public var url: String?
     public var title: String?
     public var reason: String?
     public var location: String?     // optional: "watch" | "feed" | "shorts" | "site"
+
+    static let types: Set<String> = ["blocked_video", "blocked_site", "warned_video"]
 }
 
 enum ShieldDomain {

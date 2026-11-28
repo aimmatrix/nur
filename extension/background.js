@@ -6,7 +6,7 @@ const BRIDGE = 'http://127.0.0.1:47800';
 const DEFAULT_CONFIG = {
   enabled: true, kidsMode: false, categories: DEFAULT_CATEGORIES, blockedDomains: [], allowlist: [], allowedChannels: [],
 };
-const MAX_RECENT = 30;
+const MAX_RECENT = 100;
 
 // ---------- bridge ----------
 
@@ -29,11 +29,12 @@ async function bridge(path, { method = 'GET', body, timeout = 3000 } = {}) {
 }
 
 async function getState() {
-  const s = await chrome.storage.local.get(['config', 'connected', 'lastSync', 'recent']);
+  const s = await chrome.storage.local.get(['config', 'connected', 'lastSync', 'lastContact', 'recent']);
   return {
     config: { ...DEFAULT_CONFIG, ...(s.config || {}) },
     connected: !!s.connected,
     lastSync: s.lastSync || null,
+    lastContact: s.lastContact || null,
     recent: s.recent || [],
   };
 }
@@ -41,6 +42,7 @@ async function getState() {
 async function setConnected(connected) {
   const { connected: was } = await chrome.storage.local.get('connected');
   if (was !== connected) await chrome.storage.local.set({ connected });
+  if (connected) await chrome.storage.local.set({ lastContact: Date.now() });
   chrome.action.setBadgeText({ text: connected ? '' : '!' });
   chrome.action.setBadgeBackgroundColor({ color: '#7A7580' });
   chrome.action.setTitle({ title: connected ? 'Nur Shield: connected to Nur' : 'Nur Shield: Nur app offline (built-in rules)' });
@@ -147,7 +149,7 @@ const memo = new Map();   // title|channel -> result (per service-worker lifetim
 
 async function classify(items) {
   const { config } = await getState();
-  const keyOf = (i) => `${(i.title || '').toLowerCase()}|${(i.channel || '').toLowerCase()}|${(config.categories || []).join(',')}`;
+  const keyOf = (i) => `${(i.title || '').toLowerCase()}|${(i.channel || '').toLowerCase()}|${(config.categories || []).join(',')}|${config.kidsMode ? 'k' : ''}`;
   const out = new Map();
   const todo = [];
   for (const i of items) {
@@ -158,7 +160,8 @@ async function classify(items) {
   if (todo.length) {
     try {
       const res = await bridge('/classify', { method: 'POST', body: { items: todo }, timeout: 12000 });
-      for (const r of res.results || []) out.set(r.id, r);
+      // Older Nur apps send only `block`: derive the level.
+      for (const r of res.results || []) out.set(r.id, { ...r, level: r.level || (r.block ? 'block' : 'allow') });
       source = 'nur';
       setConnected(true);
     } catch {
@@ -172,21 +175,28 @@ async function classify(items) {
     }
     if (memo.size > 4000) memo.clear();
   }
-  return { results: items.map((i) => out.get(i.id) || { id: i.id, block: false }), source, config };
+  return { results: items.map((i) => out.get(i.id) || { id: i.id, block: false, level: 'allow' }), source, config };
 }
 
 // ---------- events ----------
 
-async function recordEvent(event) {
+// Events arrive in bursts (a feed full of tiles): queue them so storage writes don't overwrite each other.
+let eventChain = Promise.resolve();
+function recordEvent(event) {
+  const run = eventChain.then(() => recordEventNow(event));
+  eventChain = run.catch(() => {});
+  return run;
+}
+
+async function recordEventNow(event) {
   const { recent } = await getState();
-  recent.unshift({ ...event, at: Date.now() });
+  // One line per video in the popup, even if it was seen in the feed and then on its watch page.
+  const same = (e) => e.type === event.type && e.title === event.title && Date.now() - e.at < 10 * 60 * 1000;
+  if (!recent.some(same)) recent.unshift({ ...event, at: Date.now() });
   await chrome.storage.local.set({ recent: recent.slice(0, MAX_RECENT) });
-  try {
-    await bridge('/event', { method: 'POST', body: event });
-    setConnected(true);
-  } catch {
-    setConnected(false);   // the app is offline; the block still happened locally
-  }
+  bridge('/event', { method: 'POST', body: event })
+    .then(() => setConnected(true))
+    .catch(() => setConnected(false));   // the app is offline; the block still happened locally
 }
 
 // ---------- wiring ----------
@@ -196,6 +206,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     switch (msg?.type) {
       case 'classify':
         return classify(Array.isArray(msg.items) ? msg.items.slice(0, 60) : []);
+      case 'classifyQuick': {   // built-in rules only, for an instant first pass
+        const { config } = await getState();
+        return { results: classifyLocal(Array.isArray(msg.items) ? msg.items.slice(0, 60) : [], config) };
+      }
       case 'event':
         await recordEvent(msg.event);
         return { ok: true };

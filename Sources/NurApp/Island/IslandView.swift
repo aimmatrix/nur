@@ -191,6 +191,17 @@ struct PeekContent: View {
     private static let timeFmt: DateFormatter = { let f = DateFormatter(); f.timeStyle = .short; return f }()
 
     var body: some View {
+        if let d = model.breakSuggestion {
+            BreakCard(model: model, dhikr: d)
+                .padding(.horizontal, 24)
+                .padding(.top, model.geometry.notchHeight + 6)
+                .padding(.bottom, 14)
+        } else {
+            normalBody
+        }
+    }
+
+    private var normalBody: some View {
         HStack(alignment: .center, spacing: 14) {
             LiveCat(size: 108, onTap: { model.pet() })
                 .frame(width: 120, height: 120)
@@ -284,26 +295,114 @@ struct PeekContent: View {
 struct DhikrPill: View {
     @ObservedObject var model: IslandModel
     var body: some View {
+        Menu {
+            Section("Count this dhikr") {
+                ForEach(Dhikr.all) { d in
+                    Button {
+                        model.choose(d)
+                    } label: {
+                        if d.id == model.dhikr.id {
+                            Label("\(d.name)  ·  \(d.target)×", systemImage: "checkmark")
+                        } else {
+                            Text("\(d.name)  ·  \(d.target)×")
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("Reset count") { model.resetDhikr() }
+        } label: {
+            pillLabel
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("\(model.dhikr.transliteration): \(model.dhikr.meaning). Click to change the dhikr.")
+    }
+
+    private var pillLabel: some View {
         HStack(spacing: 5) {
             ZStack {
                 Circle().stroke(NurTheme.line, lineWidth: 2)
-                Circle().trim(from: 0, to: CGFloat(model.dhikrInPhase) / 33)
+                Circle().trim(from: 0, to: CGFloat(model.dhikrInPhase) / CGFloat(max(1, model.dhikrPhaseTarget)))
                     .stroke(NurTheme.gold, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }
             .frame(width: 11, height: 11)
-            Text(model.dhikrCount == 0 ? "Tap me: tasbih" : "\(model.dhikrPhase) \(model.dhikrInPhase)/33")
+            Text(model.dhikrCount == 0 ? "\(model.dhikrPhase) · tap cat" : "\(model.dhikrPhase) \(model.dhikrInPhase)/\(model.dhikrPhaseTarget)")
                 .font(NurFont.rounded(10, .semibold))
-                .foregroundStyle(model.dhikrInPhase == 33 ? NurTheme.notch : NurTheme.cream)
+                .foregroundStyle(model.dhikrPhaseDone ? NurTheme.notch : NurTheme.cream)
                 .monospacedDigit()
+                .lineLimit(1)
+            Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
+                .foregroundStyle(model.dhikrPhaseDone ? NurTheme.notch : NurTheme.muted)
         }
         .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(Capsule().fill(model.dhikrInPhase == 33 ? NurTheme.gold : NurTheme.card))
+        .background(Capsule().fill(model.dhikrPhaseDone ? NurTheme.gold : NurTheme.card))
         .overlay(Capsule().stroke(NurTheme.line, lineWidth: 1))
-        .fixedSize()
         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: model.dhikrCount)
-        .onTapGesture(count: 2) { model.resetDhikr() }
-        .help("Click the cat to count. Double-click this pill to reset.")
+    }
+}
+
+/// "You've been working for a while…" with a recommended dhikr.
+struct BreakCard: View {
+    @ObservedObject var model: IslandModel
+    let dhikr: Dhikr
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 16) {
+            LiveCat(size: 96)
+                .frame(width: 104, height: 104)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("You've been working for \(BreakReminder.shared.workedMinutes) min")
+                        .font(NurFont.rounded(17, .bold)).foregroundStyle(NurTheme.cream)
+                    Spacer()
+                    Button {
+                        BreakReminder.shared.finished()
+                        model.breakSuggestion = nil
+                        model.setState(.rest)
+                    } label: {
+                        Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(NurTheme.muted)
+                            .frame(width: 26, height: 26)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Dismiss")
+                }
+                Text("How about a short break? Rest your eyes, stretch, and try this dhikr:")
+                    .font(NurFont.rounded(12)).foregroundStyle(NurTheme.muted)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(dhikr.arabic)
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(NurTheme.gold)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .environment(\.layoutDirection, .rightToLeft)
+                    Text(dhikr.transliteration).font(NurFont.rounded(13, .semibold)).foregroundStyle(NurTheme.cream)
+                    Text("\(dhikr.meaning). \(dhikr.virtue)")
+                        .font(NurFont.rounded(11)).foregroundStyle(NurTheme.cream.opacity(0.8))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("\(dhikr.source) · \(dhikr.target)×")
+                        .font(NurFont.rounded(10, .semibold)).foregroundStyle(NurTheme.muted)
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(NurTheme.card))
+                HStack(spacing: 8) {
+                    PeekButton(title: "Start dhikr", icon: "hand.tap.fill", primary: true) {
+                        model.choose(dhikr)
+                        model.breakSuggestion = nil
+                        BreakReminder.shared.finished()
+                    }
+                    PeekButton(title: "Another", icon: "arrow.triangle.2.circlepath") {
+                        model.breakSuggestion = BreakReminder.shared.nextSuggestion()
+                    }
+                    PeekButton(title: "In 10 min", icon: "clock") {
+                        BreakReminder.shared.snooze(minutes: 10)
+                        model.breakSuggestion = nil
+                        model.setState(.rest)
+                    }
+                }
+            }
+        }
     }
 }
 

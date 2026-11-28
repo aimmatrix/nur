@@ -98,7 +98,9 @@ final class IslandController {
 
     private func layout() {
         guard let screen = IslandGeometry.preferredScreen() else { return }
-        model.geometry = IslandGeometry.detect(screen)
+        var g = IslandGeometry.detect(screen)
+        g.breakMode = model.breakSuggestion != nil
+        model.geometry = g
         panel.setFrame(model.geometry.panelFrame, display: true)
     }
 
@@ -121,6 +123,7 @@ final class IslandController {
             dropKey(previous: previous)
         case .rest:
             model.showQibla = false
+            if model.breakSuggestion != nil { model.breakSuggestion = nil; BreakReminder.shared.finished() }
             if bus.mood == .waking || bus.mood == .purring { bus.mood = .idle }
             dropKey(previous: previous)
         }
@@ -160,7 +163,7 @@ final class IslandController {
                 hoverSince = nil
             }
         case .peek:
-            if rect.insetBy(dx: -12, dy: -12).contains(mouse) || model.dropTargeted {
+            if rect.insetBy(dx: -12, dy: -12).contains(mouse) || model.dropTargeted || model.breakSuggestion != nil {
                 outsideSince = nil
             } else {
                 if outsideSince == nil { outsideSince = now }

@@ -48,6 +48,8 @@ struct GeneralSettingsView: View {
     @State private var keyDraft = ""
     @State private var keySaved = false
     @State private var parallelDraft = ""
+    @AppStorage(BreakReminder.enabledKey) private var breakReminders = true
+    @AppStorage(BreakReminder.minutesKey) private var breakMinutes = 50
     @State private var parallelConfigured = WebSearchTool.isConfigured
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
@@ -101,6 +103,16 @@ struct GeneralSettingsView: View {
                     Text(parallelConfigured ? "Web search on" : "Web search off")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+            }
+
+            Section("Break reminders") {
+                Toggle("Suggest a break and a dhikr after working for a while", isOn: $breakReminders)
+                Stepper(value: $breakMinutes, in: 10...180, step: 5) {
+                    Text("After \(breakMinutes) minutes of continuous work")
+                }
+                .disabled(!breakReminders)
+                Text("Five minutes away from the keyboard counts as a break and restarts the timer.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("Nur") {

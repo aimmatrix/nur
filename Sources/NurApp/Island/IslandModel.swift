@@ -10,6 +10,8 @@ struct IslandGeometry: Equatable {
     var hasNotch = false
     var notchWidth: CGFloat = 180
     var notchHeight: CGFloat = 32
+    /// The break reminder needs a taller peek.
+    var breakMode = false
 
     static let peekSize = CGSize(width: 580, height: 172)
     static let expandedSize = CGSize(width: 680, height: 620)
@@ -39,7 +41,9 @@ struct IslandGeometry: Equatable {
     func size(for state: IslandState) -> CGSize {
         switch state {
         case .rest: return CGSize(width: notchWidth + 120, height: notchHeight + (hasNotch ? 0 : 2))
-        case .peek: return CGSize(width: Self.peekSize.width, height: Self.peekSize.height + (notchHeight - 32))
+        case .peek:
+            if breakMode { return CGSize(width: 620, height: 262 + (notchHeight - 32)) }
+            return CGSize(width: Self.peekSize.width, height: Self.peekSize.height + (notchHeight - 32))
         case .expanded: return CGSize(width: Self.expandedSize.width, height: Self.expandedSize.height)
         }
     }
@@ -81,26 +85,41 @@ final class IslandModel: ObservableObject {
         onStateRequest?(s)
     }
 
-    // MARK: Dhikr (pet the cat → tasbih)
+    // MARK: Dhikr (click the cat → one count)
 
-    static let dhikrPhases = ["SubhanAllah", "Alhamdulillah", "Allahu Akbar"]
+    /// Which dhikr the counter tracks (chosen from the pill's menu; remembered).
+    @Published var dhikr: Dhikr = Dhikr.byID(UserDefaults.standard.string(forKey: "dhikrID")) {
+        didSet { UserDefaults.standard.set(dhikr.id, forKey: "dhikrID") }
+    }
+    /// Set when the break reminder is showing in the peek island.
+    @Published var breakSuggestion: Dhikr? {
+        didSet { geometry.breakMode = breakSuggestion != nil }
+    }
 
-    /// 1…33 SubhanAllah, 34…66 Alhamdulillah, 67…99 Allahu Akbar (33/33 stays visible until the next pet).
-    var dhikrPhaseIndex: Int { dhikrCount == 0 ? 0 : min(2, (dhikrCount - 1) / 33) }
-    var dhikrPhase: String { Self.dhikrPhases[dhikrPhaseIndex] }
-    var dhikrInPhase: Int { dhikrCount - dhikrPhaseIndex * 33 }
-    var dhikrComplete: Bool { dhikrCount >= 99 }
+    private var phased: Bool { dhikr.phases != nil }
+    /// Phased (33×3): 1…33 SubhanAllah, 34…66 Alhamdulillah, 67…99 Allahu Akbar.
+    var dhikrPhaseIndex: Int { phased && dhikrCount > 0 ? min(2, (dhikrCount - 1) / 33) : 0 }
+    var dhikrPhase: String { dhikr.phases?[dhikrPhaseIndex] ?? dhikr.name }
+    var dhikrInPhase: Int { phased ? dhikrCount - dhikrPhaseIndex * 33 : dhikrCount }
+    var dhikrPhaseTarget: Int { phased ? 33 : dhikr.target }
+    var dhikrPhaseDone: Bool { dhikrInPhase >= dhikrPhaseTarget }
+    var dhikrComplete: Bool { dhikrCount >= dhikr.target }
 
     func pet() {
-        if dhikrCount >= 99 { dhikrCount = 0 }
+        if dhikrComplete { dhikrCount = 0 }
         dhikrCount += 1
         NurBus.shared.flash(.purring, seconds: 1.6)
-        if dhikrCount % 33 == 0 {
+        if dhikrPhaseDone {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
         } else {
             NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
         }
-        if dhikrCount == 99 { NurBus.shared.flash(.prayed, seconds: 3) }
+        if dhikrComplete { NurBus.shared.flash(.prayed, seconds: 3) }
+    }
+
+    func choose(_ d: Dhikr) {
+        dhikr = d
+        dhikrCount = 0
     }
 
     func resetDhikr() { dhikrCount = 0 }

@@ -37,6 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         IslandController.shared.start()
         HotKey.registerOptionSpace()
         VoiceHotKey.register()
+        BreakReminder.shared.start()
+        if ProcessInfo.processInfo.environment["NUR_DEMO_BREAK"] != nil {   // screenshots / rehearsals
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { BreakReminder.shared.present(workedMinutes: 52) }
+        }
         buildStatusItem()
     }
 
@@ -89,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         add("Simulate prayer in 30 s", #selector(simulatePrayer))
         add("Simulate shield block", #selector(simulateBlock))
+        add("Show break reminder", #selector(showBreak))
         m.addItem(.separator())
 
         let moodItem = NSMenuItem(title: "Set mood", action: nil, keyEquivalent: "")
@@ -116,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func simulatePrayer() { SalahController.shared.simulatePrayer(inSeconds: 30) }
     @objc private func simulateBlock() { ShieldController.shared.simulateBlock() }
+    @objc private func showBreak() { BreakReminder.shared.present(workedMinutes: 52) }
 
     @objc private func setMood(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let mood = NurMood(rawValue: raw) else { return }

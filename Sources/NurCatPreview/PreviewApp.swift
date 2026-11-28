@@ -19,6 +19,14 @@ struct NurCatPreviewApp: App {
 
 final class PreviewDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let args = CommandLine.arguments
+        if let flag = args.firstIndex(of: "--interaction-sheet"), args.indices.contains(flag + 1) {
+            MainActor.assumeIsolated {
+                do { try NurCatInteractionSheet.write(to: URL(fileURLWithPath: args[flag + 1])) }
+                catch { FileHandle.standardError.write(Data("sheet failed: \(error)\n".utf8)) }
+            }
+            exit(0)
+        }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
     }
@@ -225,7 +233,7 @@ private struct StudioView: View {
                         .foregroundStyle(strokes > 0 ? gold : muted)
                 }
                 Spacer()
-                Text("Rub back and forth to pet Nur")
+                Text("Pet it · click its head, body or tail · flick the cursor nearby to play")
                     .font(.system(size: 12))
                     .foregroundStyle(muted)
             }

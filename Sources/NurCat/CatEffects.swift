@@ -153,7 +153,7 @@ extension CatArtwork {
         }
     }
 
-    private func floatingHeart(
+    func floatingHeart(
         in original: GraphicsContext, x: Double, y: Double, scale: Double, time: Double, motion: Double
     ) {
         var context = original
@@ -178,7 +178,7 @@ extension CatArtwork {
         line(circle, in: context, color: Self.white.opacity(0.62), width: 1.2)
     }
 
-    private func sparkle(in context: GraphicsContext, at point: CGPoint, radius: Double, color: Color) {
+    func sparkle(in context: GraphicsContext, at point: CGPoint, radius: Double, color: Color) {
         let x = point.x
         let y = point.y
         let star = shape { p in

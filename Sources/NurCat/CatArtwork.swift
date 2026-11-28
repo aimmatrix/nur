@@ -33,7 +33,8 @@ struct CatArtwork {
 
     func draw(
         in original: GraphicsContext, size: CGSize, pose: CatPose, gaze: CGPoint?,
-        effect: CatEffect, outgoing: CatEffect, progress: Double, time: Double, outgoingTime: Double, reduced: Bool
+        effect: CatEffect, outgoing: CatEffect, progress: Double, time: Double, outgoingTime: Double, reduced: Bool,
+        overlay: CatOverlay = CatOverlay()
     ) {
         var context = original
         context.scaleBy(x: size.width / 200, y: size.height / 200)
@@ -79,6 +80,7 @@ struct CatArtwork {
         }
         drawEffect(effect, in: context, time: time, opacity: outgoing == effect ? 1 : progress,
                    behind: false, reduced: reduced)
+        drawInteraction(overlay, in: context, reduced: reduced)
     }
 
     private func drawTail(in context: GraphicsContext, pose: CatPose, time: Double) {
@@ -310,7 +312,8 @@ struct CatArtwork {
             let py = lookY * height * 0.12 - 0.4
             var clipped = context
             clipped.clip(to: eye)
-            clipped.fill(ellipse(px, py, width * 0.63, height * 0.80), with: .color(Self.ink))
+            let dilate = 1 + 0.24 * min(1.2, max(0, pose.pupil))
+            clipped.fill(ellipse(px, py, width * 0.63 * dilate, height * 0.80 * min(1.12, dilate)), with: .color(Self.ink))
             clipped.fill(ellipse(px - 3.4, py - height * 0.17, compact ? 5.8 : 6.7, max(2.6, height * 0.22)),
                          with: .color(.white))
             if !compact {

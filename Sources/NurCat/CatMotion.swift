@@ -78,11 +78,12 @@ struct CatPose {
     var lookX = 0.0
     var lookY = 0.0
     var brow = 0.0
+    var pupil = 0.0
 
     private static let channels: [WritableKeyPath<Self, Double>] = [
         \.rise, \.headX, \.headY, \.tilt, \.loaf, \.puff, \.breath, \.eyes, \.smile, \.mouth,
         \.tongue, \.fangs, \.blush, \.earsBack, \.earsUp, \.leftTwitch, \.rightTwitch, \.tail,
-        \.curl, \.leftPawX, \.leftPawY, \.rightPawX, \.rightPawY, \.lookX, \.lookY, \.brow
+        \.curl, \.leftPawX, \.leftPawY, \.rightPawX, \.rightPawY, \.lookX, \.lookY, \.brow, \.pupil
     ]
 
     func blended(to next: Self, progress: Double) -> Self {

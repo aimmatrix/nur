@@ -8,12 +8,12 @@ import NurShield
 /// Demo controls for live presentations: a small floating panel (and global shortcuts) that trigger
 /// the salah lock, the break-reminder dhikr and a shield block on cue.
 ///
-/// Open it from the menu bar (Demo ▸ Show demo controls), with ⌃⌥D, or launch with `NUR_DEMO_CONTROLS=1`.
-/// Shortcuts work anywhere, with the panel open or closed:
+/// The panel is pinned: it opens at launch, has no close button, and comes back if anything hides it.
+/// Shortcuts work anywhere:
 ///   ⌃⌥P  lock the screen for prayer (3-second warning, then the lock)
 ///   ⌃⌥B  break reminder with a dhikr suggestion
 ///   ⌃⌥S  shield block
-///   ⌃⌥D  show / hide the panel
+///   ⌃⌥D  bring the panel to the front
 @MainActor
 enum DemoControls {
     enum Action: UInt32, CaseIterable {
@@ -49,14 +49,24 @@ enum DemoControls {
 
     static var isVisible: Bool { panel?.isVisible == true }
 
-    static func toggle() { isVisible ? hide() : show() }
+    /// Pinned for presentations: "toggle" only ever brings the panel back to the front.
+    static func toggle() { show() }
 
-    static func hide() { panel?.orderOut(nil) }
+    private static var keeper: Timer?
+
+    /// Shows the panel now and keeps it on screen for the rest of the session.
+    static func pin() {
+        show()
+        guard keeper == nil else { return }
+        keeper = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in
+            Task { @MainActor in if !DemoControls.isVisible { DemoControls.show() } }
+        }
+    }
 
     static func show() {
         if panel == nil {
             let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 10),
-                            styleMask: [.titled, .closable, .utilityWindow, .hudWindow, .nonactivatingPanel],
+                            styleMask: [.titled, .utilityWindow, .hudWindow, .nonactivatingPanel],
                             backing: .buffered, defer: false)
             p.title = "Nur demo"
             p.isFloatingPanel = true
@@ -133,7 +143,7 @@ private struct DemoControlsView: View {
                 Circle().fill(Color(red: 0.95, green: 0.71, blue: 0.25)).frame(width: 6, height: 6)
                 Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
-                Text("⌃⌥D hides").font(.caption2).foregroundStyle(.tertiary)
+                Text("Pinned").font(.caption2).foregroundStyle(.tertiary)
             }
         }
         .padding(12)

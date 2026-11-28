@@ -57,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if ProcessInfo.processInfo.environment["NUR_DEMO_BREAK"] != nil {   // screenshots / rehearsals
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { BreakReminder.shared.present(workedMinutes: 52) }
         }
-        if ProcessInfo.processInfo.environment["NUR_DEMO_CONTROLS"] != nil { DemoControls.show() }
+        DemoControls.pin()   // demo panel is always open while presenting
         buildStatusItem()
     }
 

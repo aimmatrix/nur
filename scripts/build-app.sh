@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds build/Nur.app (release, ad-hoc signed) from the Swift package.
+# Builds build/Nur.app (release) from the Swift package. Signs it with the "Nur Local Signing" identity when it
+# exists (scripts/make-signing-identity.sh), so macOS keeps the Accessibility grant across rebuilds; otherwise ad-hoc.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -56,9 +57,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
-echo "▸ ad-hoc codesign"
+SIGN_ID="${NUR_SIGN_IDENTITY:-Nur Local Signing}"
 xattr -cr "$APP"
-codesign --force --deep --sign - "$APP"
+if [[ "$SIGN_ID" != "-" ]] && security find-identity -p codesigning 2>/dev/null | grep -q "\"$SIGN_ID\""; then
+  echo "▸ codesign with \"$SIGN_ID\" (stable: the Accessibility grant survives rebuilds)"
+  codesign --force --deep --sign "$SIGN_ID" "$APP"
+else
+  echo "▸ ad-hoc codesign (run scripts/make-signing-identity.sh once so permissions survive rebuilds)"
+  codesign --force --deep --sign - "$APP"
+fi
 codesign --verify --deep "$APP"
 
 mkdir -p "$ROOT/build"

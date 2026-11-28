@@ -106,6 +106,8 @@ public final class ShieldController: ObservableObject {
         }
         server = s
         s.start()
+        // The built-in screen shield (Accessibility): works in Safari, Chrome, Brave, Arc and Edge, no extension.
+        ScreenShield.shared.start()
     }
 
     /// Demo: behaves exactly as if the extension had blocked a video.
@@ -188,7 +190,8 @@ public final class ShieldController: ObservableObject {
         let entry = ShieldBlockEntry(kind: kind, url: ev.url.map { String($0.prefix(500)) },
                                      title: ev.title.map { String($0.prefix(200)) },
                                      reason: String((ev.reason?.isEmpty == false ? ev.reason! : "Blocked by the shield").prefix(200)),
-                                     location: ev.location ?? (kind == .blockedSite ? "site" : nil))
+                                     location: ev.location ?? (kind == .blockedSite ? "site" : nil),
+                                     source: ev.source)
         log.insert(entry, at: 0)
         if log.count > Self.maxLog { log.removeLast(log.count - Self.maxLog) }
         store.save(log: log)
@@ -214,6 +217,13 @@ public final class ShieldController: ObservableObject {
             guard !Task.isCancelled, let self else { return }
             self.bus.flash(.hiss, seconds: 1.8)
         }
+    }
+
+    /// Classifies titles for the screen shield, with the same settings the bridge uses (kids mode included).
+    func classifyForScreen(_ items: [ClassifyItem]) async -> [ClassifyResult] {
+        var s = settings
+        s.kidsMode = bus.kidsMode
+        return await classifier.classify(items, settings: s)
     }
 
     private func markSeen() {

@@ -96,10 +96,13 @@ public struct ShieldBlockEntry: Codable, Sendable, Identifiable, Hashable {
     public var reason: String
     /// "watch", "feed", "shorts", "site" or "demo".
     public var location: String?
+    /// Who saw it: "screen" (Nur's built-in screen shield) or nil (the browser extension).
+    public var source: String?
 
-    public init(id: UUID = UUID(), date: Date = Date(), kind: Kind, url: String?, title: String?, reason: String, location: String? = nil) {
+    public init(id: UUID = UUID(), date: Date = Date(), kind: Kind, url: String?, title: String?, reason: String,
+                location: String? = nil, source: String? = nil) {
         self.id = id; self.date = date; self.kind = kind; self.url = url
-        self.title = title; self.reason = reason; self.location = location
+        self.title = title; self.reason = reason; self.location = location; self.source = source
     }
 }
 
@@ -184,6 +187,7 @@ public struct BridgeEvent: Codable, Sendable {
     public var title: String?
     public var reason: String?
     public var location: String?     // optional: "watch" | "feed" | "shorts" | "site"
+    public var source: String? = nil  // "screen" for Nur's screen shield; the extension leaves it out
 
     static let types: Set<String> = ["blocked_video", "blocked_site", "warned_video"]
 }

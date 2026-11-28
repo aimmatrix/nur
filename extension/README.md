@@ -1,5 +1,9 @@
 # Nur Shield (Chrome extension)
 
+> **Optional.** The Nur app now filters Safari, Chrome, Brave and Arc by itself through macOS Accessibility, with
+> nothing to install (see "Screen shield" in the main README). This extension is an extra for Chrome: it can also
+> turn on YouTube Restricted Mode and SafeSearch, and it filters inside the page before anything is drawn.
+
 Nur Shield works with the Nur Mac app. On YouTube it decides one of three things for every video (home, search,
 sidebar, Shorts, watch pages):
 

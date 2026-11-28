@@ -58,7 +58,7 @@ public struct SalahSettingsView: View { public init() }
 ```swift
 @MainActor public final class ShieldController: ObservableObject {
     public static let shared: ShieldController
-    public func start()                                 // starts the local bridge for the browser extension
+    public func start()                                 // starts the local bridge and the screen shield (ScreenShield.shared.start())
     public func simulateBlock()                         // demo: behaves as if the extension blocked a video
     public var tools: [NurAgentTool] { get }
 }
@@ -70,6 +70,14 @@ public struct HalalVerdictCard: View { public init(verdict: HalalVerdict) }
 public struct ShieldSettingsView: View { public init() }
 ```
 Local bridge: HTTP on `127.0.0.1:47800` (JSON). The shield agent documents its routes in `extension/README.md`.
+
+Screen shield (`Sources/NurShield/ScreenShield/`, no extension needed): `ScreenShield.shared` watches the frontmost
+browser (Safari / Chrome / Brave / Arc / Edge) through the Accessibility API, classifies YouTube titles with the same
+`ShieldClassifier`, and draws Nur's own non-activating overlay panels just above the browser window. Its warns and
+blocks go through `ShieldController.handle(_:)` with `source: "screen"`, so the block log, moods and counts are shared.
+Files: `AXBrowser.swift` (AX + window server access), `YouTubeExtractor.swift` (pure: page kind, tiles, geometry),
+`ScreenShieldPolicy.swift` (pure: what to cover), `SiteBlocklist.swift` (mirror of `extension/rules.js`),
+`ScreenOverlays.swift` (panels + SwiftUI covers / modal), `ScreenShield.swift` (coordinator).
 
 ## Contract changes
 (Append requests here: who, what, why. The orchestrator applies them.)

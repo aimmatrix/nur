@@ -5,6 +5,8 @@ import NurCore
 public struct ShieldSettingsView: View {
     @ObservedObject private var shield = ShieldController.shared
     @ObservedObject private var bus = NurBus.shared
+    @ObservedObject private var screen = ScreenShield.shared
+    @State private var showExtension = false
     @State private var newBlocked = ""
     @State private var newAllowed = ""
     @State private var newChannel = ""
@@ -17,9 +19,10 @@ public struct ShieldSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
+                screenCard
                 card {
                     Toggle(isOn: Binding(get: { shield.settings.enabled }, set: { v in shield.update { $0.enabled = v } })) {
-                        rowLabel("Content shield", "Hides videos and blocks sites in Chrome (with the Nur extension).", "shield.lefthalf.filled")
+                        rowLabel("Content shield", "Hides videos and blocks sites in Safari, Chrome, Brave and Arc.", "shield.lefthalf.filled")
                     }
                     divider
                     // Kids mode has one owner: Settings → General (turning it off needs the parent PIN).
@@ -63,15 +66,20 @@ public struct ShieldSettingsView: View {
                     if let inputError {
                         Text(inputError).font(.system(size: 11, design: .rounded)).foregroundStyle(ShieldPalette.red)
                     }
-                    Text("Adult and gambling sites are blocked by the extension's built-in list (dating sites too, when that category is on).")
+                    Text("Adult and gambling sites are blocked by Nur's built-in list (dating sites too, when that category is on).")
                         .font(.system(size: 11, design: .rounded)).foregroundStyle(NurTheme.muted)
                 }
 
                 sectionTitle("What Nur blocked")
                 blockLog
 
-                sectionTitle("Install the Chrome extension")
-                installCard
+                DisclosureGroup(isExpanded: $showExtension) {
+                    installCard.padding(.top, 6)
+                } label: {
+                    Text("OPTIONAL: CHROME EXTENSION").font(.system(size: 11, weight: .bold, design: .rounded)).tracking(0.8)
+                        .foregroundStyle(NurTheme.muted)
+                }
+                .tint(NurTheme.gold)
             }
             .padding(18)
         }
@@ -98,20 +106,51 @@ public struct ShieldSettingsView: View {
         }
     }
 
+    private var screenCard: some View {
+        card {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "macwindow.on.rectangle").font(.system(size: 16)).foregroundStyle(NurTheme.gold).frame(width: 22)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Works in Safari, Chrome, Brave and Arc. Nothing to install.")
+                        .font(.system(size: 13.5, weight: .semibold, design: .rounded)).foregroundStyle(NurTheme.cream)
+                    Text("Nur reads the page in the frontmost browser window and covers warned or hidden videos and blocked sites itself.")
+                        .font(.system(size: 11, design: .rounded)).foregroundStyle(NurTheme.muted)
+                }
+            }
+            divider
+            HStack(spacing: 8) {
+                Circle().fill(screen.accessibilityTrusted ? ShieldPalette.certified : ShieldPalette.red).frame(width: 8, height: 8)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(screen.accessibilityTrusted ? "Accessibility: allowed" : "Accessibility: not allowed yet")
+                        .font(.system(size: 12.5, weight: .semibold, design: .rounded)).foregroundStyle(NurTheme.cream)
+                    Text(screen.accessibilityTrusted
+                         ? (screen.watchingBrowser.map { "Watching \($0)" } ?? "Waiting for a browser to be in front")
+                         : "Turn on Nur in Privacy & Security → Accessibility so it can see the browser.")
+                        .font(.system(size: 11, design: .rounded)).foregroundStyle(NurTheme.muted)
+                }
+                Spacer()
+                Button("Open Accessibility settings") { screen.openAccessibilitySettings() }
+                    .buttonStyle(.bordered)
+            }
+        }
+    }
+
     private var extensionConnected: Bool {
         shield.extensionLastSeen.map { Date().timeIntervalSince($0) < 180 } ?? false
     }
 
     private var statusText: String {
         switch shield.bridgeStatus {
-        case .listening: return extensionConnected ? "Extension connected" : "Waiting for the Chrome extension"
+        case .listening:
+            if !screen.accessibilityTrusted { return "Needs Accessibility permission" }
+            return extensionConnected ? "On · extension connected too" : "On in every browser"
         default: return shield.bridgeStatus.text
         }
     }
 
     private var statusColor: Color {
         switch shield.bridgeStatus {
-        case .listening: return extensionConnected ? ShieldPalette.certified : NurTheme.gold
+        case .listening: return screen.accessibilityTrusted ? ShieldPalette.certified : NurTheme.gold
         case .failed: return ShieldPalette.red
         default: return ShieldPalette.grey
         }
@@ -137,7 +176,7 @@ public struct ShieldSettingsView: View {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(e.title ?? e.url ?? "Blocked")
                                     .font(.system(size: 12.5, weight: .medium, design: .rounded)).foregroundStyle(NurTheme.cream).lineLimit(1)
-                                Text("\(e.kind == .blockedSite ? "Site" : e.kind == .warnedVideo ? "Warned" : "Video")\(e.location.map { " · \($0)" } ?? "") · \(e.reason)")
+                                Text("\(e.kind == .blockedSite ? "Site" : e.kind == .warnedVideo ? "Warned" : "Video")\(e.location.map { " · \($0)" } ?? "")\(e.source.map { " · \($0)" } ?? "") · \(e.reason)")
                                     .font(.system(size: 11, design: .rounded)).foregroundStyle(NurTheme.muted).lineLimit(2)
                             }
                             Spacer(minLength: 4)

@@ -8,7 +8,9 @@ Dynamic-Island-style panel around the MacBook notch, drawn as an animated cat na
   qualified scholar or local imam;
 - **checks whether a restaurant is halal**, with the evidence and a confidence verdict (not a fatwa);
 - **locks the Mac at salah time**, with respectful exceptions (excused, unwell, travelling, in a meeting, already prayed);
-- **filters haram content for kids** through a browser extension and a local bridge.
+- **filters haram content for kids** in Safari, Chrome, Brave and Arc with nothing to install: Nur reads the frontmost
+  browser window through macOS Accessibility and covers warned / hidden YouTube videos and blocked sites itself
+  (the Chrome extension is still there as an optional extra).
 
 Without an API key, Nur runs an **offline demo mode**: canned answers for the demo questions that still call the real
 tools, so every source card is genuine.
@@ -24,11 +26,28 @@ tools, so every source card is genuine.
 
 ```bash
 cd "ai agent/Nur"
-./scripts/run.sh                 # builds build/Nur.app (release, ad-hoc signed) and opens it
+./scripts/make-signing-identity.sh   # once: creates the "Nur Local Signing" certificate (see below)
+./scripts/run.sh                 # builds build/Nur.app (release, signed) and opens it
 # or step by step:
 ./scripts/build-app.sh           # prints the path of build/Nur.app
 open build/Nur.app
 ```
+
+### Accessibility permission and the stable signing identity
+
+The screen shield (and the Right ⌥ voice shortcut) need **System Settings → Privacy & Security → Accessibility → Nur**.
+macOS remembers that grant by the app's code signature. An ad-hoc signature changes on every rebuild, so macOS would
+forget the grant each time. `scripts/make-signing-identity.sh` creates a self-signed code-signing certificate,
+**"Nur Local Signing"**, in your login keychain (openssl + `security import`, no password prompts), and
+`scripts/build-app.sh` signs with it whenever it exists (otherwise it falls back to ad-hoc). The app's designated
+requirement then stays `identifier "dev.deendevelopers.nur" and certificate root = H"…"`, so you enable Nur in
+Accessibility **once** and it survives every rebuild.
+
+- `security find-identity -v` lists the certificate as not trusted (it is self-signed); `codesign` uses it anyway.
+- If you granted Accessibility to an older ad-hoc build, that entry is pinned to the old build's hash: run
+  `tccutil reset Accessibility dev.deendevelopers.nur`, relaunch Nur and switch it on again.
+- `./scripts/make-signing-identity.sh --force` recreates the certificate (you then grant Accessibility again).
+- `NUR_SIGN_IDENTITY=- ./scripts/build-app.sh` forces an ad-hoc build.
 
 With a key in your shell, `ANTHROPIC_API_KEY=sk-ant-… ./scripts/run.sh` passes it to the app.
 Development build only: `swift build --scratch-path .build-app --product NurApp`.
@@ -49,7 +68,7 @@ open build/Nur.app --env NUR_DEMO_STATE=expanded \
 | `NurApp` (this shell) | menu-bar app, notch island (rest / peek / expanded), chat, voice, Claude agent, settings |
 | `NurCat` | the animated cat (`NurCatView`) |
 | `NurSalah` | prayer times, Qibla, Hijri date, the salah lock overlay and its exceptions |
-| `NurShield` | content shield (local bridge on `127.0.0.1:47800` + Chrome extension) and the halal checker |
+| `NurShield` | content shield: the built-in screen shield (`ScreenShield/`, Accessibility + Nur's own overlay windows), the local bridge on `127.0.0.1:47800` for the optional Chrome extension, and the halal checker |
 | `NurCore` | shared contracts (`NurBus`, moods, cards, tool protocol) |
 
 The agent is a tool-use loop on the Claude Messages API with streaming (default model `claude-opus-5-5`, configurable
@@ -131,13 +150,35 @@ Run `./scripts/run.sh`, then work down the list. "Demo" means the crescent menu-
 - [ ] Demo ▸ Simulate shield block: the cat covers its eyes / hisses in the island.
 - [ ] Settings → Salah and Settings → Shield tabs load (owned by those modules).
 
+### Screen shield (no extension)
+Needs Accessibility (see above). Works in Safari, Google Chrome, Brave, Arc and Edge (and Chrome for Testing).
+- [ ] YouTube search "BBC News war": news tiles get a blurred cover with **"Sensitive news · tap to view"**; tapping one
+      opens the Nur modal (cat, "This news video may show violence or distressing scenes", the title, Go back /
+      Watch anyway). Watch anyway uncovers that title for the rest of the session.
+- [ ] "casino slots big win": tiles covered with **"Hidden by Nur"**; clicking a cover does nothing.
+- [ ] "Surah Al-Kahf recitation": nothing covered.
+- [ ] Scroll: covers follow their tiles, stay inside the page (never over the toolbar or YouTube's search bar) and
+      scrolling over a cover still scrolls the page.
+- [ ] Open a warned watch page: the video pauses and the modal covers the page. Go back = ⌘[ in the browser.
+- [ ] Visit `bet365.com`: "Nur blocked this site" with Go back.
+- [ ] Switch to another app, minimise the window or move it off-screen: every cover disappears at once.
+- [ ] Kids mode: warnings behave as blocks; the modal only has Go back plus "Ask a parent…".
+- [ ] Settings → Shield → "What Nur blocked" lists them with "· screen".
+
 ### Settings
 - [ ] Settings opens as a normal window with tabs General / Salah / Shield / About.
 - [ ] Launch at login toggles (works from `build/Nur.app`; shows an error message otherwise).
 
 ## Known limits
 
-- The `.app` is ad-hoc signed, so the first launch may need right-click → Open, and the Keychain may ask once after a
-  rebuild because the signature changes.
+- The `.app` is self-signed ("Nur Local Signing") or ad-hoc signed, so the first launch may need right-click → Open.
+- Screen shield: it reads YouTube through Accessibility, so it sees titles and channel names (not thumbnails or
+  audio). YouTube does not expose thumbnails to Accessibility: in Safari a tile's cover is worked out from its title's
+  position (grid / list / sidebar / Shorts layouts); in Chromium browsers Nur uses YouTube's real tile containers.
+  New tiles are picked up within about a second of scrolling; covers follow their tiles at 12 Hz. Covers only show
+  while the browser is the frontmost app, so a video playing in a background browser window is not paused until
+  that window is in front again. Channel cards and ads are not covered. Chrome only builds its web accessibility tree
+  once an assistive app asks for it; Nur asks (`AXManualAccessibility`) and the first second on a new browser may
+  be uncovered.
 - Gaze, hover and click-through use a 30 Hz cursor poll (no Accessibility permission needed).
 - Answers are guidance with sources, not fatwas.

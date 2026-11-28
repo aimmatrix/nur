@@ -38,6 +38,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         HotKey.registerOptionSpace()
         VoiceHotKey.register()
         BreakReminder.shared.start()
+        if ProcessInfo.processInfo.environment["NUR_LOCATE_AT_LAUNCH"] != nil {   // diagnostics: log one precise fix
+            Task { @MainActor in
+                do { _ = try await PreciseLocation.shared.current(timeout: 12) }
+                catch { NSLog("Nur location fix failed: %@", String(describing: error)) }
+            }
+        }
         if ProcessInfo.processInfo.environment["NUR_DEMO_BREAK"] != nil {   // screenshots / rehearsals
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { BreakReminder.shared.present(workedMinutes: 52) }
         }

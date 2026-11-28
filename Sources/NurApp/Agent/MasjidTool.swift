@@ -11,7 +11,8 @@ struct FindMasjidsTool: NurAgentTool {
     Find the nearest masjids (mosques / Islamic centres / musallas) to the user, sorted by distance, with address, \
     distance and walking time. Shows the user a map card with Directions buttons, so in your reply just name the \
     closest two or three with their distance, mention the next prayer time if it helps them choose, and say they \
-    can tap Directions. Optional `radius_km` (default 5) and `limit` (default 6).
+    can tap Directions. It uses the Mac's precise location; if the result has `location_note`, tell the user \
+    briefly how to turn precise location on. Optional `radius_km` (default 5) and `limit` (default 6).
     """
     let inputSchemaJSON = """
     {"type":"object","properties":{"radius_km":{"type":"number"},"limit":{"type":"integer"}},"additionalProperties":false}
@@ -27,10 +28,25 @@ struct FindMasjidsTool: NurAgentTool {
         }
         let radiusKm = min(30, max(1, requested))
         let limit = min(10, max(1, input["limit"]?.int ?? 6))
-        let (lat, lon, city, next) = await MainActor.run {
+        // Precise GPS/Wi-Fi fix first; fall back to the salah module's (kilometre-level) location.
+        let precise: PreciseLocation.Fix?
+        var locationNote: String?
+        do {
+            precise = try await PreciseLocation.shared.current()
+        } catch PreciseLocation.Problem.denied {
+            precise = nil
+            locationNote = "Location is off for Nur, so this is searched from the city in Settings → Salah. Turn on System Settings → Privacy & Security → Location Services → Nur for exact results."
+        } catch {
+            precise = nil
+            locationNote = "Couldn't get a precise location fix, so this is searched from the city in Settings → Salah."
+        }
+        let (salahLat, salahLon, salahCity, next) = await MainActor.run {
             let s = SalahController.shared
             return (s.latitude, s.longitude, s.cityName, s.next)
         }
+        let lat = precise?.latitude ?? salahLat
+        let lon = precise?.longitude ?? salahLon
+        let city = precise?.place ?? (precise != nil ? "you" : salahCity)
         var places = try await Self.search(latitude: lat, longitude: lon, radiusKm: radiusKm)
         if places.isEmpty, radiusKm < 15 {
             places = try await Self.search(latitude: lat, longitude: lon, radiusKm: 15)
@@ -38,9 +54,11 @@ struct FindMasjidsTool: NurAgentTool {
         places = Array(places.prefix(limit))
         let origin = NearbyPlace.Coordinate(latitude: lat, longitude: lon)
         let found = places
+        let title = precise.map { "Masjids near \($0.place ?? "you") · ±\(Int($0.accuracyMeters.rounded())) m" }
+            ?? "Masjids near \(city) (approximate location)"
         if !found.isEmpty {
             await MainActor.run {
-                NurCardSink.shared.post(.places(title: "Masjids near \(city)", origin: origin, found))
+                NurCardSink.shared.post(.places(title: title, origin: origin, found))
             }
         }
         let fmt = DateFormatter(); fmt.timeStyle = .short
@@ -54,6 +72,11 @@ struct FindMasjidsTool: NurAgentTool {
             rows.append(.object(row))
         }
         var out: JSON = .object(["near": .string(city), "results": .array(rows)])
+        if let precise {
+            out["location"] = .string("precise fix, accurate to about \(Int(precise.accuracyMeters.rounded())) m")
+        } else if let locationNote {
+            out["location_note"] = .string(locationNote)
+        }
         if let next {
             out["next_prayer"] = .string("\(next.name) at \(fmt.string(from: next.time)), in \(max(0, Int(next.time.timeIntervalSinceNow / 60))) min")
         }

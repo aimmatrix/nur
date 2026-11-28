@@ -81,6 +81,7 @@ Run `./scripts/run.sh`, then work down the list. "Demo" means the crescent menu-
 - [ ] **Ask Nur**, a click on the rest island, a click on the prayer text, or **⌥Space** anywhere → **expanded** chat
       (about 680×620); the text field takes typing straight away.
 - [ ] Esc, the chevron button, ⌥Space again, or a click outside the island closes the chat and returns focus to your app.
+- [ ] **Double-tap Right ⌥ Option** anywhere → chat opens and Nur starts listening (cat goes `.listening`); double-tap again → it stops and sends what you said. First launch asks for Accessibility permission (System Settings → Privacy & Security → Accessibility → Nur), which is needed for the shortcut to work in other apps.
 - [ ] Switch Spaces and open a full-screen app: the island stays at the notch.
 - [ ] Drag a link (e.g. from Safari's address bar) or selected text onto the notch → the chat opens and asks about it.
       A Google Maps link becomes a halal check.

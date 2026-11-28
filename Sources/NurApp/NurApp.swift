@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // 3. UI.
         IslandController.shared.start()
         HotKey.registerOptionSpace()
+        VoiceHotKey.register()
         buildStatusItem()
     }
 

@@ -195,7 +195,12 @@ enum HotKey {
 
     static func registerOptionSpace() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+            // Several Carbon hotkeys share this event; only handle ours ('NUR!') and pass the rest on.
+            var hk = EventHotKeyID()
+            GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                              nil, MemoryLayout<EventHotKeyID>.size, nil, &hk)
+            guard hk.signature == OSType(0x4E55_5221) else { return OSStatus(eventNotHandledErr) }
             Task { @MainActor in IslandController.shared.toggleChat() }
             return noErr
         }, 1, &spec, nil, &handler)

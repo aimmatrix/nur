@@ -1,0 +1,13 @@
+# SwiftPM build folders (one per agent)
+.build/
+.build-*/
+.swiftpm/
+# App bundle, QA screenshots and logs
+build/
+*.log
+# Secrets: never commit keys
+secrets.json
+.env
+.env.*
+# macOS
+.DS_Store

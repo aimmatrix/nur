@@ -1,0 +1,40 @@
+/* Nur Shield overlay on YouTube. */
+.nur-hidden { position: relative !important; }
+.nur-hidden > *:not(.nur-overlay) {
+  filter: blur(22px) saturate(0.4) !important;
+  pointer-events: none !important;
+  user-select: none !important;
+}
+.nur-overlay {
+  position: absolute; inset: 0; z-index: 2147483000;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 12px; overflow: hidden;
+  background: rgba(14, 13, 18, 0.82);
+  font-family: "Nunito", ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+  color: #F7F0E3; cursor: default; min-height: 64px;
+}
+.nur-overlay .nur-card {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; max-width: 92%;
+  background: #17151C; border: 1px solid #3A3542; border-radius: 14px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+}
+.nur-overlay .nur-cat { width: 44px; height: 44px; flex: 0 0 auto; animation: nur-bob 2.6s ease-in-out infinite; }
+.nur-overlay .nur-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.nur-overlay b { font-size: 14px; font-weight: 800; color: #F2B640; letter-spacing: 0.2px; }
+.nur-overlay span { font-size: 12px; line-height: 1.3; color: #F7F0E3; opacity: 0.85;
+  overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.nur-overlay .nur-ask { color: #F2B640; opacity: 1; }
+.nur-overlay .nur-actions { display: flex; flex-direction: column; gap: 6px; }
+.nur-overlay .nur-btn {
+  font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer;
+  background: transparent; color: #F2B640; border: 1px solid #3A3542; border-radius: 999px; padding: 4px 10px;
+}
+.nur-overlay .nur-btn:hover { border-color: #F2B640; }
+.nur-overlay .nur-back { background: #F2B640; color: #2A2320; border-color: #F2B640; }
+.nur-overlay.nur-big { border-radius: 0; background: rgba(14, 13, 18, 0.94); }
+.nur-overlay.nur-big .nur-card { padding: 18px 20px; gap: 16px; }
+.nur-overlay.nur-big .nur-cat { width: 84px; height: 84px; }
+.nur-overlay.nur-big b { font-size: 20px; }
+.nur-overlay.nur-big span { font-size: 14px; -webkit-line-clamp: 3; }
+@keyframes nur-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .nur-overlay .nur-cat { animation: none; } }

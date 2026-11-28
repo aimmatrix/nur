@@ -1,0 +1,14 @@
+:root { --bg: #0E0D12; --card: #17151C; --line: #3A3542; --gold: #F2B640; --cream: #F7F0E3; --muted: #B9B2A6;
+  --ink: #2A2320; --green: #2F8F5B; --red: #D9534F; --grey: #7A7580; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--cream);
+  font-family: "Nunito", ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+h1, h2 { font-family: "Baloo 2", ui-rounded, "SF Pro Rounded", system-ui, sans-serif; margin: 0; }
+button { font: inherit; font-weight: 700; cursor: pointer; border-radius: 999px; padding: 7px 14px;
+  border: 1px solid var(--line); background: transparent; color: var(--gold); }
+button:hover { border-color: var(--gold); }
+button.primary { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+.muted { color: var(--muted); }
+.cat { animation: bob 2.8s ease-in-out infinite; }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .cat { animation: none; } }

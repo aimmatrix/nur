@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Nur Shield",
+  "short_name": "Nur",
+  "version": "1.0.0",
+  "description": "Nur, the notch cat, hides inappropriate YouTube videos and blocks bad sites for your family. Works with the Nur Mac app.",
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "action": {
+    "default_title": "Nur Shield",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" }
+  },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "permissions": ["declarativeNetRequest", "storage", "alarms"],
+  "host_permissions": ["<all_urls>"],
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*", "https://youtube.com/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_start"
+    }
+  ],
+  "web_accessible_resources": [
+    { "resources": ["blocked.html", "blocked.js", "page.css", "icons/*"], "matches": ["<all_urls>"] }
+  ]
+}

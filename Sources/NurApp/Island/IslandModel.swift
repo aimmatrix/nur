@@ -116,11 +116,19 @@ final class GazeModel: ObservableObject {
 /// The cat wired to live mood, appearance and gaze.
 struct LiveCat: View {
     let size: CGFloat
-    var onPet: (() -> Void)?
+    /// Called on a CLICK on the cat (counts one tasbih). Hovering or stroking only makes it purr.
+    var onTap: (() -> Void)?
     @ObservedObject private var bus = NurBus.shared
     @ObservedObject private var gaze = GazeModel.shared
 
     var body: some View {
-        NurCatView(mood: bus.mood, appearance: bus.appearance, size: size, gaze: gaze.gaze, onPet: onPet)
+        let cat = NurCatView(mood: bus.mood, appearance: bus.appearance, size: size, gaze: gaze.gaze, onPet: nil)
+        if let onTap {
+            cat.contentShape(Rectangle())
+                .onTapGesture { onTap() }
+                .help("Click Nur to count tasbih")
+        } else {
+            cat
+        }
     }
 }

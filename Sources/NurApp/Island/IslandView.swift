@@ -126,7 +126,7 @@ struct RestContent: View {
     var body: some View {
         let g = model.geometry
         HStack(spacing: 0) {
-            LiveCat(size: 26, onPet: { model.pet() })
+            LiveCat(size: 26)
                 .frame(width: 60, height: g.notchHeight)
             Spacer(minLength: g.notchWidth)
             TickerText(text: tickerText)
@@ -192,7 +192,7 @@ struct PeekContent: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            LiveCat(size: 108, onPet: { model.pet() })
+            LiveCat(size: 108, onTap: { model.pet() })
                 .frame(width: 120, height: 120)
                 .overlay(alignment: .bottom) { DhikrPill(model: model).offset(y: 10) }
 
@@ -292,7 +292,7 @@ struct DhikrPill: View {
                     .rotationEffect(.degrees(-90))
             }
             .frame(width: 11, height: 11)
-            Text(model.dhikrCount == 0 ? "Pet me: tasbih" : "\(model.dhikrPhase) \(model.dhikrInPhase)/33")
+            Text(model.dhikrCount == 0 ? "Tap me: tasbih" : "\(model.dhikrPhase) \(model.dhikrInPhase)/33")
                 .font(NurFont.rounded(10, .semibold))
                 .foregroundStyle(model.dhikrInPhase == 33 ? NurTheme.notch : NurTheme.cream)
                 .monospacedDigit()
@@ -303,7 +303,7 @@ struct DhikrPill: View {
         .fixedSize()
         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: model.dhikrCount)
         .onTapGesture(count: 2) { model.resetDhikr() }
-        .help("Rub the cat back and forth to count. Double-click to reset.")
+        .help("Click the cat to count. Double-click this pill to reset.")
     }
 }
 

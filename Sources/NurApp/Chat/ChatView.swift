@@ -36,7 +36,7 @@ struct ChatView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            LiveCat(size: 40, onPet: { island.pet() })
+            LiveCat(size: 40, onTap: { island.pet() })
                 .frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Nur").font(NurFont.rounded(17, .bold)).foregroundStyle(NurTheme.cream)

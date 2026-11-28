@@ -75,7 +75,7 @@ Run `./scripts/run.sh`, then work down the list. "Demo" means the crescent menu-
 - [ ] Move away: it springs back to rest after a moment and the cat dozes off again (mood `idle`).
 - [ ] The cat's eyes follow the cursor (rest and peek).
 - [ ] Peek shows the next prayer, a live countdown, its time, the Hijri date and the current time.
-- [ ] **Dhikr**: rub the cursor back and forth over the big cat. Each stroke counts one (the cat purrs);
+- [ ] **Dhikr**: click the big cat. Each click counts one (the cat purrs); hovering or stroking only makes it purr and does not count;
       33/33 SubhanAllah → Alhamdulillah → Allahu Akbar, with a trackpad haptic at each 33. Double-click the pill to reset.
 - [ ] **Qibla** button: arrow and bearing in degrees from true north; tap **Prayer** to go back.
 - [ ] **Ask Nur**, a click on the rest island, a click on the prayer text, or **⌥Space** anywhere → **expanded** chat

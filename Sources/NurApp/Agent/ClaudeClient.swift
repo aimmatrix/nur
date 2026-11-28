@@ -112,6 +112,63 @@ struct ClaudeClient: Sendable {
         }
     }
 
+    /// One-shot vision call: a JPEG plus a text prompt, answered as JSON matching `schema`
+    /// (structured outputs). Returns the raw JSON text, or "" on a refusal.
+    func completeJSON(system: String, prompt: String, jpeg: Data, schema: JSON, maxTokens: Int) async throws -> String {
+        let content: JSON = [
+            ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": .string(jpeg.base64EncodedString())]],
+            ["type": "text", "text": .string(prompt)],
+        ]
+        return try await completeJSON(system: system, content: content, schema: schema, maxTokens: maxTokens)
+    }
+
+    /// One-shot call answered as JSON matching `schema` (structured outputs).
+    func completeJSON(system: String, content: JSON, schema: JSON, maxTokens: Int) async throws -> String {
+        var b = body(system: system, messages: [["role": "user", "content": content]], tools: [], maxTokens: maxTokens, stream: false)
+        let format: JSON = ["type": "json_schema", "schema": schema]
+        if b["output_config"] != nil { b["output_config"]?["format"] = format } else { b["output_config"] = ["format": format] }
+        var attempt = 0
+        while true {
+            let (data, resp) = try await URLSession.shared.data(for: request(b))
+            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 200 {
+                let j = try JSONDecoder().decode(JSON.self, from: data)
+                if j["stop_reason"]?.string == "refusal" { return "" }
+                return (j["content"]?.array ?? []).compactMap { $0["type"]?.string == "text" ? $0["text"]?.string : nil }.joined()
+            }
+            if Self.retryable(status), attempt < 1 {
+                attempt += 1
+                try await Task.sleep(nanoseconds: 1_500_000_000)
+                continue
+            }
+            throw APIError(status: status, message: Self.errorMessage(data))
+        }
+    }
+
+    /// One-shot call with Claude's server-side web search. Follows `pause_turn` (long searches) and returns the
+    /// final text. Structured outputs don't mix with search citations, so the caller parses JSON from the text.
+    func completeWithWebSearch(system: String, prompt: String, maxUses: Int, maxTokens: Int) async throws -> String {
+        var messages: [JSON] = [["role": "user", "content": .string(prompt)]]
+        let tools: [JSON] = [["type": "web_search_20260209", "name": "web_search", "max_uses": .int(maxUses)]]
+        for _ in 0..<4 {
+            let b = body(system: system, messages: messages, tools: tools, maxTokens: maxTokens, stream: false)
+            let (data, resp) = try await URLSession.shared.data(for: request(b))
+            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else { throw APIError(status: status, message: Self.errorMessage(data)) }
+            let j = try JSONDecoder().decode(JSON.self, from: data)
+            let content = j["content"]?.array ?? []
+            switch j["stop_reason"]?.string {
+            case "refusal": return ""
+            case "pause_turn":
+                messages.append(["role": "assistant", "content": .array(content)])
+                continue
+            default:
+                return content.compactMap { $0["type"]?.string == "text" ? $0["text"]?.string : nil }.joined()
+            }
+        }
+        return ""
+    }
+
     // MARK: Streaming
 
     func stream(_ body: JSON, onEvent: @escaping @MainActor (Event) -> Void) async throws -> Turn {
@@ -212,5 +269,6 @@ enum LLMWiring {
         } else {
             NurLLMRegistry.shared.llm = nil
         }
+        HalalResearcher.refresh()
     }
 }

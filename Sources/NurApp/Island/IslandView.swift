@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import NurCore
 import NurCat
 import NurSalah
+import NurShield
 
 /// Notch silhouette: flat top that flares into the menu bar with concave "ears", rounded bottom.
 struct NotchShape: Shape {
@@ -122,12 +123,25 @@ struct RestContent: View {
     @ObservedObject var model: IslandModel
     @ObservedObject var bus = NurBus.shared
     @ObservedObject var salah = SalahController.shared
+    @ObservedObject var shield = ScreenShield.shared
 
     var body: some View {
         let g = model.geometry
         HStack(spacing: 0) {
-            LiveCat(size: 26)
-                .frame(width: 60, height: g.notchHeight)
+            Group {
+                if shield.catAway {
+                    // Nur is out blocking something: an empty seat until it walks back in.
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(NurTheme.gold.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                        .frame(width: 24, height: 20)
+                        .transition(.opacity)
+                        .accessibilityLabel("Nur is out blocking something")
+                } else {
+                    LiveCat(size: 26).transition(.opacity)
+                }
+            }
+            .frame(width: 60, height: g.notchHeight)
+            .animation(.easeOut(duration: 0.2), value: shield.catAway)
             Spacer(minLength: g.notchWidth)
             TickerText(text: tickerText)
                 .padding(.trailing, 6)
@@ -139,6 +153,7 @@ struct RestContent: View {
     }
 
     private var tickerText: String {
+        if let note = shield.islandNote { return note }
         if !bus.restingTicker.isEmpty { return bus.restingTicker }
         guard let next = salah.next else { return "" }
         return "\(next.name) \(Countdown.short(to: next.time))"
@@ -187,11 +202,17 @@ struct PeekContent: View {
     @ObservedObject var model: IslandModel
     @ObservedObject var bus = NurBus.shared
     @ObservedObject var salah = SalahController.shared
+    @ObservedObject var radar = HalalRadar.shared
 
     private static let timeFmt: DateFormatter = { let f = DateFormatter(); f.timeStyle = .short; return f }()
 
     var body: some View {
-        if let d = model.breakSuggestion {
+        if let a = radar.alert {
+            HalalAlertCard(alert: a)
+                .padding(.horizontal, 24)
+                .padding(.top, model.geometry.notchHeight + 6)
+                .padding(.bottom, 14)
+        } else if let d = model.breakSuggestion {
             BreakCard(model: model, dhikr: d)
                 .padding(.horizontal, 24)
                 .padding(.top, model.geometry.notchHeight + 6)
@@ -208,30 +229,38 @@ struct PeekContent: View {
                 .overlay(alignment: .bottom) { DhikrPill(model: model).offset(y: 10) }
 
             Group {
-                if model.showQibla { qibla } else { prayerInfo }
+                switch model.pane {
+                case .prayer: prayerInfo
+                case .qibla: qibla
+                case .masjids: MasjidPeekPane()
+                case .halal: HalalPeekPane(model: model)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture { model.setState(.expanded) }
 
-            VStack(alignment: .trailing, spacing: 7) {
-                PeekButton(title: "Ask Nur", icon: "bubble.left.and.text.bubble.right.fill", primary: true) {
+            VStack(alignment: .trailing, spacing: 5) {
+                PeekButton(title: "Ask Nur", icon: "bubble.left.and.text.bubble.right.fill", primary: true, verticalPadding: 5) {
                     model.setState(.expanded)
                 }
-                PeekButton(title: "Halal check", icon: "fork.knife") {
-                    ChatStore.shared.draft = "Check if this restaurant is halal: "
-                    model.setState(.expanded)
-                    ChatStore.shared.focusRequest += 1
-                }
-                PeekButton(title: model.showQibla ? "Prayer" : "Qibla", icon: model.showQibla ? "clock" : "location.north.line.fill") {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { model.showQibla.toggle() }
-                }
+                paneButton(.halal, title: "Halal check", icon: "fork.knife")
+                paneButton(.qibla, title: "Qibla", icon: "location.north.line.fill")
+                paneButton(.masjids, title: "Masjids", icon: "building.columns.fill")
             }
             .frame(width: 132)
         }
         .padding(.horizontal, 24)
         .padding(.top, model.geometry.notchHeight + 2)
         .padding(.bottom, 14)
+    }
+
+    /// Shows `pane` in the middle; tapping again goes back to the next prayer.
+    private func paneButton(_ pane: IslandModel.PeekPane, title: String, icon: String) -> some View {
+        let active = model.pane == pane
+        return PeekButton(title: active ? "Prayer" : title, icon: active ? "clock" : icon, verticalPadding: 5) {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { model.pane = active ? .prayer : pane }
+        }
     }
 
     private var prayerInfo: some View {
@@ -410,6 +439,7 @@ struct PeekButton: View {
     let title: String
     let icon: String
     var primary = false
+    var verticalPadding: CGFloat = 7
     let action: () -> Void
     @State private var hover = false
 
@@ -421,7 +451,7 @@ struct PeekButton: View {
                 Spacer(minLength: 0)
             }
             .foregroundStyle(primary ? NurTheme.notch : NurTheme.cream)
-            .padding(.horizontal, 11).padding(.vertical, 7)
+            .padding(.horizontal, 11).padding(.vertical, verticalPadding)
             .frame(maxWidth: .infinity)
             .background(Capsule().fill(primary ? NurTheme.gold : (hover ? NurTheme.line : NurTheme.card)))
             .overlay(Capsule().stroke(NurTheme.line, lineWidth: primary ? 0 : 1))

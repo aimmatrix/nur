@@ -2,15 +2,15 @@ import AppKit
 import ApplicationServices
 import NurCore
 
-/// Double-tap Right ⌥ Option anywhere → open the chat and start listening.
-/// Double-tap again while listening → stop and send what was heard.
+/// Double-tap either ⌥ Option key anywhere → open the chat and start listening.
+/// Double-tap again while listening → stop and send what was heard (Nur also stops by itself once you go quiet).
 ///
 /// Watching modifier keys in other apps needs Accessibility permission (System Settings → Privacy &
 /// Security → Accessibility → Nur). We ask once at launch; until it's granted the shortcut still works
 /// whenever Nur itself is frontmost.
 @MainActor
 enum VoiceHotKey {
-    private static let rightOptionKeyCode: UInt16 = 61
+    private static let optionKeyCodes: Set<UInt16> = [58, 61]   // left ⌥, right ⌥
     private static let maxTapLength: TimeInterval = 0.35    // press → release
     private static let maxGap: TimeInterval = 0.45          // first release → second press
 
@@ -18,6 +18,7 @@ enum VoiceHotKey {
     private static var localMonitors: [Any] = []
     private static var downAt: Date?
     private static var lastTapAt: Date?
+    private static var lastTapKey: UInt16?
 
     static func register() {
         let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
@@ -37,10 +38,10 @@ enum VoiceHotKey {
         }) { localMonitors.append(m) }
     }
 
-    private static func reset() { downAt = nil; lastTapAt = nil }
+    private static func reset() { downAt = nil; lastTapAt = nil; lastTapKey = nil }
 
     private static func handleFlags(_ e: NSEvent) {
-        guard e.keyCode == rightOptionKeyCode else { reset(); return }   // any other modifier breaks the sequence
+        guard optionKeyCodes.contains(e.keyCode) else { reset(); return }   // any other modifier breaks the sequence
         let now = Date()
         let others = e.modifierFlags.intersection([.command, .control, .shift, .function])
         guard others.isEmpty else { reset(); return }
@@ -52,24 +53,22 @@ enum VoiceHotKey {
         // Released.
         guard let d = downAt, now.timeIntervalSince(d) <= maxTapLength else { reset(); return }
         downAt = nil
-        if let last = lastTapAt, now.timeIntervalSince(last) <= maxGap + maxTapLength {
-            lastTapAt = nil
+        if let last = lastTapAt, lastTapKey == e.keyCode, now.timeIntervalSince(last) <= maxGap + maxTapLength {
+            reset()
             fire()
         } else {
             lastTapAt = now
+            lastTapKey = e.keyCode
         }
     }
 
     private static func fire() {
         let listener = Listener.shared
         if listener.listening {
-            Task {
-                let text = await listener.stop().trimmingCharacters(in: .whitespacesAndNewlines)
-                if !text.isEmpty { ChatStore.shared.send(text) }
-            }
+            Task { await listener.finish() }
         } else {
             if NurBus.shared.island != .expanded { NurBus.shared.island = .expanded }
-            listener.start()
+            listener.start(autoSend: true)
         }
     }
 }

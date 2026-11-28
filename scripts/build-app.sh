@@ -49,7 +49,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>NSPrincipalClass</key><string>NSApplication</string>
     <key>NSLocationWhenInUseUsageDescription</key><string>Nur uses your location to calculate accurate prayer times and the Qibla direction, and to check nearby restaurants.</string>
     <key>NSLocationUsageDescription</key><string>Nur uses your location to calculate accurate prayer times and the Qibla direction.</string>
-    <key>NSMicrophoneUsageDescription</key><string>Nur listens while you hold the microphone button so you can ask questions by voice.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Nur listens while you hold the microphone button or after you double-tap Option, so you can ask questions by voice.</string>
     <key>NSSpeechRecognitionUsageDescription</key><string>Nur turns your spoken question into text so it can answer you.</string>
     <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>

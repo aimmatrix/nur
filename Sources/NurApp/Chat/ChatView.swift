@@ -99,7 +99,7 @@ struct ChatView: View {
                 .font(NurFont.rounded(13)).foregroundStyle(NurTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             FlowChips(items: OfflineAgent.demoQuestions) { chat.send($0) }
-            Text("Tip: drop a link or some text onto the notch to ask about it. ⌥Space opens me anywhere.")
+            Text("Tip: drop a link or some text onto the notch to ask about it. ⌥Space opens me anywhere, double-tap ⌥ to talk.")
                 .font(NurFont.rounded(11)).foregroundStyle(NurTheme.muted.opacity(0.8))
         }
         .padding(.vertical, 8)
@@ -158,6 +158,13 @@ struct MessageRow: View {
 
     var body: some View {
         VStack(alignment: message.role == .user ? .trailing : .leading, spacing: 8) {
+            if let image = message.image {
+                Image(nsImage: image)
+                    .resizable().aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: 220, maxHeight: 140)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(NurTheme.line, lineWidth: 1))
+            }
             if !message.text.isEmpty || message.isStreaming {
                 bubble
             }
@@ -229,7 +236,7 @@ struct PushToTalkButton: View {
             .overlay(Circle().stroke(NurTheme.line, lineWidth: 1))
             .scaleEffect(pressing ? 1.12 : 1)
             .animation(.spring(response: 0.3, dampingFraction: 0.6), value: pressing)
-            .help("Hold to talk")
+            .help("Hold to talk, or double-tap ⌥ anywhere")
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { _ in

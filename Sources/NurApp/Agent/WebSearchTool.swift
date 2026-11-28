@@ -29,6 +29,25 @@ struct WebSearchTool: NurAgentTool {
 
     static var isConfigured: Bool { apiKey != nil }
 
+    /// One Parallel Search request. Returns the HTTP status and the decoded body.
+    static func search(key: String, objective: String, queries: [String], maxResults: Int, excerptChars: Int = 1200) async -> (Int, JSON?) {
+        var body: JSON = [
+            "objective": .string(objective),
+            "max_results": .int(maxResults),
+            "excerpts": ["max_chars_per_result": .int(excerptChars)],
+        ]
+        if !queries.isEmpty { body["search_queries"] = .array(queries.map { JSON.string($0) }) }
+        var r = URLRequest(url: URL(string: "https://api.parallel.ai/v1beta/search")!)
+        r.httpMethod = "POST"
+        r.timeoutInterval = 30
+        r.setValue("application/json", forHTTPHeaderField: "content-type")
+        r.setValue(key, forHTTPHeaderField: "x-api-key")
+        r.setValue("search-extract-2025-10-10", forHTTPHeaderField: "parallel-beta")
+        r.httpBody = body.encodedString().data(using: .utf8)
+        guard let (data, resp) = try? await URLSession.shared.data(for: r) else { return (0, nil) }
+        return ((resp as? HTTPURLResponse)?.statusCode ?? 0, try? JSONDecoder().decode(JSON.self, from: data))
+    }
+
     func run(inputJSON: String) async throws -> String {
         let input = toolInput(inputJSON)
         guard let objective = input["objective"]?.string, !objective.isEmpty else {
@@ -38,24 +57,10 @@ struct WebSearchTool: NurAgentTool {
             return #"{"error":"Web search isn't set up (no Parallel API key). Answer without it and say so."}"#
         }
         let queries = (input["queries"]?.array ?? []).compactMap(\.string).prefix(3)
-        var body: JSON = [
-            "objective": .string(objective),
-            "max_results": 6,
-            "excerpts": ["max_chars_per_result": 1200],
-        ]
-        if !queries.isEmpty { body["search_queries"] = .array(queries.map { JSON.string($0) }) }
-
-        var r = URLRequest(url: URL(string: "https://api.parallel.ai/v1beta/search")!)
-        r.httpMethod = "POST"
-        r.timeoutInterval = 30
-        r.setValue("application/json", forHTTPHeaderField: "content-type")
-        r.setValue(key, forHTTPHeaderField: "x-api-key")
-        r.setValue("search-extract-2025-10-10", forHTTPHeaderField: "parallel-beta")
-        r.httpBody = body.encodedString().data(using: .utf8)
-
-        let (data, resp) = try await URLSession.shared.data(for: r)
-        let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200, let j = try? JSONDecoder().decode(JSON.self, from: data) else {
+        let status: Int
+        let j: JSON?
+        (status, j) = await Self.search(key: key, objective: objective, queries: Array(queries), maxResults: 6)
+        guard status == 200, let j else {
             return #"{"error":"Web search failed (HTTP \#(status)). Answer without it and say so."}"#
         }
 

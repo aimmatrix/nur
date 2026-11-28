@@ -37,6 +37,9 @@ public struct ShieldSettingsView: View {
                 .toggleStyle(.switch)
                 .tint(NurTheme.gold)
 
+                sectionTitle("Halal radar")
+                HalalRadarSettings()
+
                 sectionTitle("Hide on YouTube")
                 card {
                     let cols = [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)]
@@ -308,5 +311,47 @@ public struct ShieldSettingsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(ShieldPalette.card))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(ShieldPalette.line, lineWidth: 1))
+    }
+}
+
+/// Settings → Shield → Halal radar: pop up while browsing restaurants, and the sites the user muted.
+struct HalalRadarSettings: View {
+    @AppStorage(HalalRadar.enabledKey) private var enabled = true
+    @State private var muted: [String] = HalalRadar.shared.mutedHosts
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+                Toggle(isOn: Binding(get: { enabled }, set: { enabled = $0; HalalRadar.shared.enabled = $0 })) {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "fork.knife.circle.fill").foregroundStyle(NurTheme.gold).frame(width: 20)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Pop up on restaurant pages").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(NurTheme.cream)
+                            Text("When you open a restaurant on Google Maps, OpenTable, Deliveroo, Uber Eats, Just Eat, Tripadvisor or its own website, Nur checks it and tells you if it might not be halal.")
+                                .font(.system(size: 11, design: .rounded)).foregroundStyle(NurTheme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .toggleStyle(.switch).tint(NurTheme.gold)
+                if !muted.isEmpty {
+                    Text("Not checked on:").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(NurTheme.muted)
+                    ForEach(muted, id: \.self) { host in
+                        HStack {
+                            Text(host).font(.system(size: 12, design: .rounded)).foregroundStyle(NurTheme.cream)
+                            Spacer()
+                            Button("Check again") {
+                                HalalRadar.shared.unmute(host: host)
+                                muted = HalalRadar.shared.mutedHosts
+                            }
+                            .buttonStyle(.link)
+                        }
+                    }
+                }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(ShieldPalette.card))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(ShieldPalette.line, lineWidth: 1))
+        .onAppear { muted = HalalRadar.shared.mutedHosts }
     }
 }

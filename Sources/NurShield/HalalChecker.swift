@@ -72,11 +72,111 @@ public final class HalalChecker: Sendable {
     }
 
     public func check(_ query: String, latitude: Double?, longitude: Double?) async -> HalalVerdict {
+        await checkDetailed(query, latitude: latitude, longitude: longitude).verdict
+    }
+
+    /// The verdict plus what was found: whether the place was on the map, and its website.
+    public struct Result: Sendable {
+        public var verdict: HalalVerdict
+        public var foundOnMap: Bool
+        public var website: URL?
+        /// The research step (web search + LLM) produced the verdict.
+        public var researched = false
+    }
+
+    /// Checks a restaurant page the user has open (HalalRadar). `pageText` is what the page shows (delivery-app tags
+    /// like "Halal", menu items). For an unsure "own website" guess the map listing must point at that same site,
+    /// otherwise it returns nil (it was probably not a restaurant, or a different one).
+    public func check(page: RestaurantPageContext, pageText: String?, latitude: Double?, longitude: Double?) async -> HalalVerdict? {
+        let text = pageText.flatMap { $0.isEmpty ? nil : $0 }
+        let scan = text.map { HalalAnalyzer.scanText($0) }
+        let r = await checkDetailed(page.query, latitude: latitude, longitude: longitude, screen: scan,
+                                    screenWhere: page.isPlatform ? "on the \(page.platform) page" : "on its website",
+                                    pageURL: "https://\(page.host)", pageText: text, area: page.area, research: page.sure)
+        if !page.sure {
+            func bare(_ h: String?) -> String { (h ?? "").lowercased().replacingOccurrences(of: "www.", with: "") }
+            let site = bare(r.website?.host)
+            guard r.foundOnMap, !site.isEmpty, site == page.host || site.hasSuffix("." + page.host) || page.host.hasSuffix("." + site) else { return nil }
+        }
+        // Not on the map and no research: only worth a pop-up if the page itself says something.
+        if !r.foundOnMap && !r.researched {
+            guard let scan, !scan.isEmpty || scan.saysNoPork || scan.saysNoAlcohol else { return nil }
+            var inputs = HalalAnalyzer.Inputs(placeName: page.name)
+            inputs.screen = scan
+            inputs.screenWhere = page.isPlatform ? "on the \(page.platform) page" : "on its website"
+            return HalalAnalyzer.verdict(from: inputs)
+        }
+        return r.verdict
+    }
+
+    /// Checks what is on the user's screen: text read from a screenshot (menu items, "halal" badges, certifier
+    /// names) is added as evidence on top of the map and website. `query` may be empty when no name was found.
+    public func check(screenText: String, query: String?, latitude: Double?, longitude: Double?) async -> HalalVerdict {
+        let screen = HalalAnalyzer.scanText(screenText)
+        let q = query?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let found: Result? = q.isEmpty ? nil : await checkDetailed(q, latitude: latitude, longitude: longitude, screen: screen,
+                                                                   pageText: String(screenText.prefix(6000)))
+        if let found, found.foundOnMap || found.researched { return found.verdict }
+        // Nothing on the map: judge from the screen alone.
+        var inputs = HalalAnalyzer.Inputs(placeName: q.isEmpty ? "What's on your screen" : q)
+        inputs.screen = screen
+        var v = HalalAnalyzer.verdict(from: inputs)
+        if screen.isEmpty && !screen.saysNoPork && !screen.saysNoAlcohol {
+            v.summary = q.isEmpty
+                ? "I couldn't tell which restaurant this is, and nothing on the screen says halal, pork or alcohol. Try selecting just the restaurant's name, or ask me with its name and area."
+                : "I couldn't find \(q) on the map, and nothing on the screen says halal, pork or alcohol. Ask them before you order."
+        } else if !q.isEmpty {
+            v.summary += " I couldn't find \(q) on the map, so this is only from what's on your screen."
+        }
+        return v
+    }
+
+    /// Map + website rules, then (when NurApp provides it) research: a web search and an LLM weighing everything.
+    func checkDetailed(_ query: String, latitude: Double?, longitude: Double?, screen: WebScan? = nil,
+                       screenWhere: String = "on your screen", pageURL: String? = nil, pageText: String? = nil,
+                       area: String? = nil, research: Bool = true) async -> Result {
+        var r = await rules(query, latitude: latitude, longitude: longitude, screen: screen, screenWhere: screenWhere)
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return r }
+        if research, let provider = HalalResearch.shared.provider {
+            let input = HalalResearchInput(name: r.foundOnMap ? r.verdict.placeName : (q.components(separatedBy: ",").first ?? q),
+                                           area: area ?? (q.contains(",") ? q.components(separatedBy: ",").dropFirst().joined(separator: ",").trimmingCharacters(in: .whitespaces) : nil),
+                                           address: r.verdict.address, pageURL: pageURL, pageText: pageText,
+                                           ruleVerdict: r.verdict, foundOnMap: r.foundOnMap)
+            let v: HalalVerdict? = await withTaskGroup(of: HalalVerdict?.self) { g in
+                g.addTask { await provider.research(input) }
+                g.addTask { try? await Task.sleep(nanoseconds: 75_000_000_000); return nil }
+                let first = await g.next() ?? nil
+                g.cancelAll()
+                return first
+            }
+            if let v { r.verdict = v; r.researched = true; return r }
+        }
+        // No research: let the LLM word the summary from the evidence (never as evidence).
+        if r.foundOnMap, let llm = llmProvider() {
+            let prompt = HalalAnalyzer.llmPrompt(for: r.verdict)
+            let text: String? = await withTaskGroup(of: String?.self) { g in
+                g.addTask { try? await llm.complete(system: HalalAnalyzer.llmSystem, prompt: prompt, maxTokens: 220) }
+                g.addTask { try? await Task.sleep(nanoseconds: 10_000_000_000); return nil }
+                let first = await g.next() ?? nil
+                g.cancelAll()
+                return first
+            }
+            if let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), text.count > 20, text.count < 700 {
+                r.verdict.summary = text
+            }
+        }
+        return r
+    }
+
+    /// OpenStreetMap (find the place, read its tags) and the restaurant's own website.
+    func rules(_ query: String, latitude: Double?, longitude: Double?, screen: WebScan?, screenWhere: String) async -> Result {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else {
-            return HalalVerdict(placeName: "Restaurant", level: .unknown,
+            return Result(verdict: HalalVerdict(placeName: "Restaurant", level: .unknown,
                                 summary: "Tell me the restaurant's name (and the area or postcode) and I'll check it.",
-                                evidence: [], questionsToAsk: HalalAnalyzer.questions(level: .unknown, web: nil, partial: false))
+                                evidence: [], questionsToAsk: HalalAnalyzer.questions(level: .unknown, web: nil, partial: false)),
+                          foundOnMap: false)
         }
 
         // 1. Find the place.
@@ -91,17 +191,17 @@ public final class HalalChecker: Sendable {
                 }
             }
         } catch {
-            return HalalVerdict(placeName: q, level: .unknown,
+            return Result(verdict: HalalVerdict(placeName: q, level: .unknown,
                                 summary: "I couldn't reach the map service (\(Self.describe(error))), so I can't check \(q) right now. Are you online? Until then, ask the restaurant directly.",
                                 evidence: [.init(source: "OpenStreetMap Nominatim", detail: "Request failed: \(Self.describe(error))", url: Self.nominatimSearchURL(q))],
-                                questionsToAsk: HalalAnalyzer.questions(level: .unknown, web: nil, partial: false))
+                                questionsToAsk: HalalAnalyzer.questions(level: .unknown, web: nil, partial: false)), foundOnMap: false)
         }
         guard let place = Self.pick(places, latitude: latitude, longitude: longitude, query: q) else {
-            return HalalVerdict(placeName: q, level: .unknown,
+            return Result(verdict: HalalVerdict(placeName: q, level: .unknown,
                                 summary: q.contains(",") ? "I couldn't find \"\(q)\" on OpenStreetMap. Try the name as it appears on the sign, or add the postcode."
                                     : "I couldn't find \"\(q)\" on OpenStreetMap. Try adding the area or postcode, like \"\(q), E1 1JU\".",
                                 evidence: [.init(source: "OpenStreetMap Nominatim", detail: "No match for \"\(q)\".", url: Self.nominatimSearchURL(q))],
-                                questionsToAsk: HalalAnalyzer.questions(level: .unknown, web: nil, partial: false))
+                                questionsToAsk: HalalAnalyzer.questions(level: .unknown, web: nil, partial: false)), foundOnMap: false)
         }
 
         // 2. Tags (Overpass), falling back to Nominatim's extratags.
@@ -138,23 +238,10 @@ public final class HalalChecker: Sendable {
             }
         }
 
-        var verdict = HalalAnalyzer.verdict(from: inputs)
-
-        // 4. Optional: let the LLM word the summary from the evidence (never as evidence).
-        if let llm = llmProvider() {
-            let prompt = HalalAnalyzer.llmPrompt(for: verdict)
-            let text: String? = await withTaskGroup(of: String?.self) { g in
-                g.addTask { try? await llm.complete(system: HalalAnalyzer.llmSystem, prompt: prompt, maxTokens: 220) }
-                g.addTask { try? await Task.sleep(nanoseconds: 10_000_000_000); return nil }
-                let first = await g.next() ?? nil
-                g.cancelAll()
-                return first
-            }
-            if let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), text.count > 20, text.count < 700 {
-                verdict.summary = text
-            }
-        }
-        return verdict
+        inputs.screen = screen
+        inputs.screenWhere = screenWhere
+        let verdict = HalalAnalyzer.verdict(from: inputs)
+        return Result(verdict: verdict, foundOnMap: true, website: inputs.website)
     }
 
     // MARK: Nominatim

@@ -3,6 +3,7 @@ import SwiftUI
 import Combine
 import Carbon.HIToolbox
 import NurCore
+import NurShield
 
 /// Borderless, non-activating panel that floats over the notch on every Space (including beside
 /// full-screen apps). It can only become key while the chat is expanded, so the text field works
@@ -74,6 +75,12 @@ final class IslandController {
 
         if let raw = ProcessInfo.processInfo.environment["NUR_DEMO_STATE"], let s = IslandState(rawValue: raw), s != .rest {
             pinnedState = s
+            // NUR_DEMO_PANE=qibla|masjids picks what the peek island shows.
+            switch ProcessInfo.processInfo.environment["NUR_DEMO_PANE"] {
+            case "qibla": model.pane = .qibla
+            case "masjids": model.pane = .masjids
+            default: break
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { NurBus.shared.island = s }
             // NUR_DEMO_ASK="question" also sends a question once the chat is open.
             if s == .expanded, let q = ProcessInfo.processInfo.environment["NUR_DEMO_ASK"], !q.isEmpty {
@@ -122,8 +129,9 @@ final class IslandController {
             if bus.mood == .idle || bus.mood == .sleepy { bus.mood = .waking }
             dropKey(previous: previous)
         case .rest:
-            model.showQibla = false
+            model.pane = .prayer
             if model.breakSuggestion != nil { model.breakSuggestion = nil; BreakReminder.shared.finished() }
+            if HalalRadar.shared.alert != nil { HalalRadar.shared.dismiss() }
             if bus.mood == .waking || bus.mood == .purring { bus.mood = .idle }
             dropKey(previous: previous)
         }
@@ -163,7 +171,7 @@ final class IslandController {
                 hoverSince = nil
             }
         case .peek:
-            if rect.insetBy(dx: -12, dy: -12).contains(mouse) || model.dropTargeted || model.breakSuggestion != nil {
+            if rect.insetBy(dx: -12, dy: -12).contains(mouse) || model.dropTargeted || model.breakSuggestion != nil || model.geometry.halalMode {
                 outsideSince = nil
             } else {
                 if outsideSince == nil { outsideSince = now }

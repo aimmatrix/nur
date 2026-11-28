@@ -38,6 +38,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         HotKey.registerOptionSpace()
         VoiceHotKey.register()
         BreakReminder.shared.start()
+        Autopilot.shared.start()
+        ContextWatcher.shared.start()
+        if ProcessInfo.processInfo.environment["NUR_DEMO_AUTOPILOT"] != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { Autopilot.shared.runDemo() }
+        }
+        if ProcessInfo.processInfo.environment["NUR_DEMO_WATCHER"] != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { ContextWatcher.shared.runDemo() }
+        }
+        HalalPopup.shared.start()
+        DemoControls.registerHotKeys()
         if ProcessInfo.processInfo.environment["NUR_LOCATE_AT_LAUNCH"] != nil {   // diagnostics: log one precise fix
             Task { @MainActor in
                 do { _ = try await PreciseLocation.shared.current(timeout: 12) }
@@ -47,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if ProcessInfo.processInfo.environment["NUR_DEMO_BREAK"] != nil {   // screenshots / rehearsals
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { BreakReminder.shared.present(workedMinutes: 52) }
         }
+        if ProcessInfo.processInfo.environment["NUR_DEMO_CONTROLS"] != nil { DemoControls.show() }
         buildStatusItem()
     }
 
@@ -97,9 +108,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let state { i.state = state ? .on : .off }
             m.addItem(i)
         }
+        add("Show demo controls (⌃⌥D)", #selector(toggleDemoControls), state: DemoControls.isVisible)
+        m.addItem(.separator())
+        add("Lock for prayer now (⌃⌥P)", #selector(simulatePrayerNow))
         add("Simulate prayer in 30 s", #selector(simulatePrayer))
-        add("Simulate shield block", #selector(simulateBlock))
-        add("Show break reminder", #selector(showBreak))
+        add("Simulate shield block (⌃⌥S)", #selector(simulateBlock))
+        add("Show break reminder (⌃⌥B)", #selector(showBreak))
+        add("Show halal pop-up", #selector(showHalalPopup))
+        add("Autopilot: daily routines demo", #selector(autopilotDemo))
+        add("Autopilot: context watcher demo", #selector(watcherDemo))
         m.addItem(.separator())
 
         let moodItem = NSMenuItem(title: "Set mood", action: nil, keyEquivalent: "")
@@ -125,9 +142,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openSettings() { SettingsWindow.show() }
     @objc private func quit() { NSApp.terminate(nil) }
 
+    @objc private func toggleDemoControls() { DemoControls.toggle() }
+    @objc private func simulatePrayerNow() { DemoControls.run(.prayerNow) }
     @objc private func simulatePrayer() { SalahController.shared.simulatePrayer(inSeconds: 30) }
     @objc private func simulateBlock() { ShieldController.shared.simulateBlock() }
-    @objc private func showBreak() { BreakReminder.shared.present(workedMinutes: 52) }
+    @objc private func showHalalPopup() { HalalRadar.shared.simulate() }
+    @objc private func showBreak() { DemoControls.run(.breakReminder) }
+    @objc private func autopilotDemo() { Autopilot.shared.runDemo() }
+    @objc private func watcherDemo() { ContextWatcher.shared.runDemo() }
 
     @objc private func setMood(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let mood = NurMood(rawValue: raw) else { return }

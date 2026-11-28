@@ -12,6 +12,22 @@ Dynamic-Island-style panel around the MacBook notch, drawn as an animated cat na
   browser window through macOS Accessibility and covers warned / hidden YouTube videos and blocked sites itself
   (the Chrome extension is still there as an optional extra).
 
+### Autopilot: Nur acts on its own
+
+Nur doesn't wait to be asked. Two background agents drop a nudge down from the notch:
+
+- **Daily routines** (`Sources/NurApp/Autopilot/Autopilot.swift`, offline): "Asr in 15 min, make wudu"; morning
+  adhkar and an ayah of the day after Fajr; Surah Al-Kahf, Jumu'ah and the last-hour dua on Fridays; Monday/Thursday
+  sunnah fasts (Tirmidhi 747); the white days; suhoor and iftar (with the dua) in Ramadan; evening adhkar after Asr.
+- **Context watcher** (`Sources/NurApp/Autopilot/Watcher/ContextWatcher.swift`): reads the frontmost app and browser
+  tab through Accessibility and steps in. Opening a restaurant on Deliveroo, Uber Eats, Just Eat, OpenTable or Google
+  Maps runs a halal check by itself and shows the verdict. A grocery product with pork, gelatine or alcohol gets flagged.
+  If a prayer starts while you're on Zoom, Teams or Meet, it tells you when that prayer ends. And it reminds you to sleep
+  for Fajr if you're still scrolling YouTube or TikTok after 23:00.
+
+Demo: crescent menu → Demo → "Autopilot: daily routines demo" / "Autopilot: context watcher demo", or launch with
+`--env NUR_DEMO_AUTOPILOT=1` / `--env NUR_DEMO_WATCHER=1`.
+
 Without an API key, Nur runs an **offline demo mode**: canned answers for the demo questions that still call the real
 tools, so every source card is genuine.
 
@@ -96,7 +112,7 @@ Run `./scripts/run.sh`, then work down the list. "Demo" means the crescent menu-
 - [ ] Peek shows the next prayer, a live countdown, its time, the Hijri date and the current time.
 - [ ] **Dhikr**: click the big cat. Each click counts one (the cat purrs); hovering or stroking only makes it purr and does not count;
 - [ ] **Change the dhikr**: click the counter pill under the cat → pick a dhikr (after-prayer 33×3, SubhanAllahi wa bihamdihi, Astaghfirullah, La hawla, Salawat, La ilaha illallah, Hasbunallah) or Reset count. The choice is remembered.
-- [ ] **Nearest masjid**: ask "Where is the nearest masjid?" → Nur searches Apple Maps around your location (Settings → Salah location, else London) and shows a map card with the closest masjids, distance, walking time and **Directions** (Apple Maps walking) / Google Maps buttons, plus the next prayer time. Works offline-demo too (no API key needed).
+- [ ] **Nearest masjid**: ask "Where is the nearest masjid?" → Nur searches Apple Maps around your location (Settings → Salah location, else London) and shows a map card with the closest masjids, distance, walking time and **Directions** (Apple Maps walking) / Google Maps buttons, plus the next prayer time. Works offline-demo too (no API key needed). Or skip the chat: hover the notch and tap **Masjids** to see the three closest right in the island (tap one for walking directions, **Map** opens the full card).
 - [ ] **Break reminder**: after 50 min of continuous work (Settings → General → Break reminders; 5 idle minutes reset it) the island drops down: "You've been working for N min… try this dhikr" with the Arabic, meaning and source. Start dhikr / Another / In 10 min / ✕. Demo menu → Show break reminder (or launch with `NUR_DEMO_BREAK=1`).
       33/33 SubhanAllah → Alhamdulillah → Allahu Akbar, with a trackpad haptic at each 33. Double-click the pill to reset.
 - [ ] **Qibla** button: arrow and bearing in degrees from true north; tap **Prayer** to go back.
@@ -107,6 +123,25 @@ Run `./scripts/run.sh`, then work down the list. "Demo" means the crescent menu-
 - [ ] Switch Spaces and open a full-screen app: the island stays at the notch.
 - [ ] Drag a link (e.g. from Safari's address bar) or selected text onto the notch → the chat opens and asks about it.
       A Google Maps link becomes a halal check.
+
+### Halal radar and screen check
+- [ ] Open a restaurant in the browser (e.g. Google Maps → Dishoom Shoreditch, an OpenTable / Deliveroo / Uber Eats /
+      Just Eat / Tripadvisor / Yelp page, or a restaurant's own site): within a few seconds the island drops open with
+      "Hey, <name> might not be halal" (or "is halal certified" / "says it's halal"), the cat's matching mood and the
+      summary. Needs Accessibility (same as the screen shield). One pop-up per restaurant per session.
+- [ ] It tucks away after ~10–16 s unless the cursor is on it. **Details** opens the chat with the full verdict card;
+      **Not on <site>** stops checking that site (undo in Settings → Shield → Halal radar); ✕ dismisses.
+- [ ] A non-restaurant site (YouTube, GitHub, a recipe) never pops up. A guessed "own website" only pops up when the
+      map listing points at that same site.
+- [ ] Demo ▸ Show halal pop-up fakes one for "Dishoom, Shoreditch" seen on OpenTable.
+- [ ] Hover the notch → **Halal check** → the middle shows **My screen** / **Select area** / **Type a restaurant name**.
+      My screen screenshots the display under the cursor; Select area lets you drag a box (Space = a window, Esc cancels).
+      The chat opens with your screenshot, "Reading your screen…", then the verdict card. Pork / alcohol / "halal" /
+      certifier names visible on screen count as evidence ("On your screen"). With an API key Claude reads the
+      screenshot (restaurant name, halal logos); without one Nur uses the restaurant page you had open, then the
+      biggest text on screen.
+- [ ] First time: macOS asks for Screen Recording. Nur explains in the chat and opens the settings page; turn Nur on,
+      quit and reopen Nur.
 
 ### Chat (offline demo: no key set)
 - [ ] The header shows an "Offline demo" badge and the welcome screen lists the demo questions.
@@ -149,6 +184,9 @@ Run `./scripts/run.sh`, then work down the list. "Demo" means the crescent menu-
 - [ ] Demo ▸ Simulate prayer in 30 s: the ticker counts down, the cat gets ready, then the full-screen lock appears
       above everything (including the island) with the exceptions; choosing one unlocks.
 - [ ] Demo ▸ Simulate shield block: the cat covers its eyes / hisses in the island.
+- [ ] **Demo controls** (Demo ▸ Show demo controls, ⌃⌥D, or launch with `--env NUR_DEMO_CONTROLS=1`): a floating panel,
+      bottom-right, that never steals focus. Prayer lock now (⌃⌥P: 3 s warning, then the lock), Prayer lock in 30 s,
+      Break reminder (⌃⌥B), Shield block (⌃⌥S). The shortcuts work from any app, panel open or not.
 - [ ] Settings → Salah and Settings → Shield tabs load (owned by those modules).
 
 ### Screen shield (no extension)

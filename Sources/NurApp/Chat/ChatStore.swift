@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 import NurCore
@@ -12,6 +13,8 @@ struct ChatMessage: Identifiable {
     var cards: [NurCardBox] = []
     var isStreaming = false
     var isError = false
+    /// A screenshot the user asked about (halal screen check).
+    var image: NSImage? = nil
 }
 
 /// Chat state + agent orchestration. One conversation, kept for the app session.
@@ -88,6 +91,96 @@ final class ChatStore: ObservableObject {
         Speaker.shared.stop()
         messages.removeAll()
         history.removeAll()
+    }
+
+    /// The island's Masjids pane → "Map": show the full map card as a Q&A pair, also added to the
+    /// history so the user can ask follow-ups ("which one has parking?").
+    func showMasjids(_ r: FindMasjidsTool.Nearby) {
+        guard !busy, !r.places.isEmpty else { return }
+        let question = "Where is the nearest masjid?"
+        var lines = ["Here are the masjids closest to \(r.near):"]
+        for (i, p) in r.places.prefix(3).enumerated() {
+            lines.append("\(i + 1). \(p.name), \(PlacesCard.distance(p.distanceMeters)) (~\(p.walkingMinutes) min walk)")
+        }
+        lines.append("Tap Directions for walking directions.")
+        if let note = r.locationNote { lines.append(note) }
+        let answer = lines.joined(separator: "\n")
+        messages.append(ChatMessage(role: .user, text: question))
+        messages.append(ChatMessage(role: .assistant, text: answer,
+                                    cards: [NurCardBox(card: .places(title: r.title, origin: r.origin, r.places))]))
+        history.append(["role": "user", "content": .string(question)])
+        history.append(["role": "assistant", "content": .string(answer)])
+    }
+
+    /// The halal radar's "Details": the full verdict card as a Q&A pair (in the history for follow-ups).
+    func showHalal(_ v: HalalVerdict, seenOn platform: String) {
+        guard !busy else { return }
+        let question = "Is \(v.placeName) halal?"
+        let answer = "I checked \(v.placeName) when you opened it on \(platform). \(v.summary)"
+        messages.append(ChatMessage(role: .user, text: question))
+        messages.append(ChatMessage(role: .assistant, text: answer, cards: [NurCardBox(card: .halal(v))]))
+        history.append(["role": "user", "content": .string(question)])
+        history.append(["role": "assistant", "content": .string(Self.halalHistory(v, answer: answer))])
+    }
+
+    /// "Halal check → My screen / Select area": screenshot, read it, check the restaurant, answer in the chat.
+    func checkScreenForHalal(_ mode: ScreenHalalCheck.Mode) {
+        guard !busy else { NurBus.shared.island = .expanded; return }
+        busy = true
+        status = "Taking a screenshot…"
+        task = Task { [weak self] in
+            let image: NSImage?
+            do {
+                image = try await ScreenHalalCheck.capture(mode)
+            } catch {
+                guard let self else { return }
+                self.busy = false; self.status = nil
+                let msg = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                self.messages.append(ChatMessage(role: .assistant, text: "⚠️ " + msg, isError: true))
+                NurBus.shared.island = .expanded
+                NurBus.shared.flash(.unsure)
+                if case ScreenHalalCheck.Failure.needsPermission = error { ScreenHalalCheck.openScreenRecordingSettings() }
+                return
+            }
+            guard let self else { return }
+            guard let image else {   // Esc while selecting
+                self.busy = false; self.status = nil
+                return
+            }
+            Speaker.shared.stop()
+            let question = mode == .selectArea ? "Is this restaurant halal? (I selected part of my screen)" : "Is this restaurant halal? (screenshot of my screen)"
+            self.messages.append(ChatMessage(role: .user, text: "Is this halal?", image: image))
+            self.messages.append(ChatMessage(role: .assistant, text: "", isStreaming: true))
+            let idx = self.messages.count - 1
+            NurBus.shared.island = .expanded
+            NurBus.shared.mood = .thinking
+            let out = await ScreenHalalCheck.analyze(image, mode: mode) { [weak self] s in self?.status = s }
+            let v = out.verdict
+            var answer: String
+            if let name = out.name, let src = out.nameSource {
+                answer = "I read your screen and found **\(name)** (from \(src)). \(v.summary)"
+            } else {
+                answer = v.summary
+            }
+            if v.level == .unknown || v.level == .claimsHalal { answer += " The questions below are worth asking them." }
+            if idx < self.messages.count {
+                self.messages[idx].text = answer
+                self.messages[idx].cards = [NurCardBox(card: .halal(v))]
+                self.messages[idx].isStreaming = false
+            }
+            self.history.append(["role": "user", "content": .string(question)])
+            self.history.append(["role": "assistant", "content": .string(Self.halalHistory(v, answer: answer))])
+            self.busy = false
+            self.status = nil
+            NurBus.shared.flash(v.isPartial ? .unsure : v.level.islandMood, seconds: 3)
+            if AppSettings.shared.speakReplies { Speaker.shared.speak(answer.replacingOccurrences(of: "**", with: ""), kids: NurBus.shared.kidsMode) }
+        }
+    }
+
+    /// The assistant turn kept in the history: the reply plus the evidence, so follow-ups can use it.
+    private static func halalHistory(_ v: HalalVerdict, answer: String) -> String {
+        let ev = v.evidence.prefix(8).map { "- [\($0.source)] \($0.detail)" }.joined(separator: "\n")
+        return "\(answer)\n\n(Halal check result: \(v.level.rawValue) for \(v.placeName)\(v.address.map { ", \($0)" } ?? ""). Evidence:\n\(ev))"
     }
 
     /// Ask about something dropped on the island (a link or some text).

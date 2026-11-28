@@ -188,9 +188,15 @@ public struct HalalVerdict: Codable, Sendable, Hashable {
     public var summary: String
     public var evidence: [Evidence]
     public var questionsToAsk: [String]
-    public init(placeName: String, address: String? = nil, level: Level, summary: String, evidence: [Evidence], questionsToAsk: [String]) {
+    /// Only some of the food is halal (halal options, halal on request), or pork is served on site.
+    /// Optional so older encoded verdicts still decode; read it through `isPartial`.
+    public var partial: Bool?
+    public var isPartial: Bool { partial ?? false }
+    public init(placeName: String, address: String? = nil, level: Level, summary: String, evidence: [Evidence], questionsToAsk: [String],
+                partial: Bool = false) {
         self.placeName = placeName; self.address = address; self.level = level
         self.summary = summary; self.evidence = evidence; self.questionsToAsk = questionsToAsk
+        self.partial = partial ? true : nil
     }
 }
 

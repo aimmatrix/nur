@@ -249,6 +249,10 @@ enum HalalAnalyzer {
         var website: URL?
         var web: WebScan?
         var websiteError: String?
+        /// Text read from the user's screenshot (or the page they have open), judged alongside the website.
+        var screen: WebScan?
+        /// Where that text was: "on your screen", "on the Deliveroo page"…
+        var screenWhere = "on your screen"
     }
 
     static let foodTypes: Set<String> = ["restaurant", "fast_food", "cafe", "food_court", "ice_cream", "bakery", "deli", "butcher", "confectionery"]
@@ -257,7 +261,6 @@ enum HalalAnalyzer {
     static func verdict(from i: Inputs) -> HalalVerdict {
         var evidence: [HalalVerdict.Evidence] = []
         let osm = "OpenStreetMap"
-        let site = "Restaurant website"
         let t = i.tags
         let dietHalal = t["diet:halal"]?.lowercased()
         let amenity = (t["amenity"] ?? t["shop"] ?? "").lowercased()
@@ -287,9 +290,10 @@ enum HalalAnalyzer {
         }
 
         // Website facts
-        let web = i.web
-        let siteURL = web?.url ?? i.website
-        if let web {
+        let site = "Restaurant website"
+        let siteWeb = i.web
+        let siteURL = siteWeb?.url ?? i.website
+        if let web = siteWeb {
             for h in web.certifiers.prefix(2) { evidence.append(.init(source: site, detail: "Names a certifier, \(h.term): \"\(h.snippet)\"", url: siteURL)) }
             for h in web.logos.prefix(1) { evidence.append(.init(source: site, detail: "Certificate / logo: \(h.snippet)", url: siteURL)) }
             for h in web.genericCertified.prefix(1) where web.certifiers.isEmpty { evidence.append(.init(source: site, detail: "Says \"\(h.term)\" without naming a certifier: \"\(h.snippet)\"", url: siteURL)) }
@@ -314,6 +318,23 @@ enum HalalAnalyzer {
             evidence.append(.init(source: site, detail: "Couldn't read the website\(i.websiteError.map { " (\($0))" } ?? "").", url: w))
         }
 
+        // What's on the user's screen (a screenshot check).
+        if let sc = i.screen {
+            let src = i.screenWhere.prefix(1).uppercased() + i.screenWhere.dropFirst()
+            for h in sc.certifiers.prefix(1) { evidence.append(.init(source: src, detail: "Shows a certifier, \(h.term): \"\(h.snippet)\"")) }
+            for h in sc.genericCertified.prefix(1) where sc.certifiers.isEmpty { evidence.append(.init(source: src, detail: "Says \"\(h.term)\": \"\(h.snippet)\"")) }
+            for h in sc.halalClaims.prefix(1) { evidence.append(.init(source: src, detail: "Mentions \"\(h.term)\": \"\(h.snippet)\"")) }
+            for h in sc.partialClaims.prefix(1) { evidence.append(.init(source: src, detail: "Only some dishes may be halal: \"\(h.snippet)\"")) }
+            for h in sc.pork.prefix(2) { evidence.append(.init(source: src, detail: "Shows \(h.term): \"\(h.snippet)\"")) }
+            for h in sc.alcohol.prefix(2) { evidence.append(.init(source: src, detail: "Shows \(h.term): \"\(h.snippet)\"")) }
+            for h in sc.nonHalal.prefix(1) { evidence.append(.init(source: src, detail: "Says some food is not halal: \"\(h.snippet)\"")) }
+            for h in sc.doubtful.prefix(1) { evidence.append(.init(source: src, detail: "Shows \(h.term) (source unclear): \"\(h.snippet)\"")) }
+        }
+        var web = siteWeb
+        if let sc = i.screen {
+            if web == nil { web = sc } else { web!.merge(sc) }
+        }
+
         // Decide
         let pork = !(web?.pork.isEmpty ?? true)
         let alcohol = !(web?.alcohol.isEmpty ?? true) || osmAlcohol
@@ -329,8 +350,18 @@ enum HalalAnalyzer {
         else { level = .unknown }
 
         let name = i.placeName
+        let screenOnly = i.osmURL == nil && i.screen != nil   // no map listing: judged from the screenshot alone
+        let certOnScreen = (i.screen?.hasCertifierEvidence ?? false) && !(siteWeb?.hasCertifierEvidence ?? false)
         var summary: String
         switch level {
+        case .notHalal where screenOnly:
+            var why: [String] = []
+            if pork { why.append("it shows \(web!.pork.map(\.term).prefix(2).joined(separator: ", "))") }
+            if alcohol { why.append("it shows alcohol") }
+            if nonHalal { why.append("it says some food is not halal") }
+            summary = i.screenWhere == "on your screen" ? "What's on your screen doesn't look halal: \(why.joined(separator: ", "))."
+                : "\(name) doesn't look halal: \(why.joined(separator: ", ")) \(i.screenWhere)."
+            if claims { summary += " It does mention halal, so some dishes may be halal." }
         case .notHalal:
             var why: [String] = []
             if pork { why.append("pork is on the menu (\(web!.pork.map(\.term).prefix(2).joined(separator: ", ")))") }
@@ -341,14 +372,18 @@ enum HalalAnalyzer {
             if claims { summary += " It does mention halal, so some dishes may be halal, but the restaurant as a whole is not." }
         case .certified:
             let who = web?.certifiers.first?.term ?? (web?.logos.first.map { _ in "a certifier logo" }) ?? "halal certification"
-            summary = "\(name) shows \(who) on its website and I found no pork or alcohol. Certificates expire, so check the current one in the window or ask to see it."
+            summary = "\(name) shows \(who) \(certOnScreen ? i.screenWhere : "on its website") and I found no pork or alcohol. Certificates expire, so check the current one in the window or ask to see it."
         case .claimsHalal:
-            let from = [(!(web?.halalClaims.isEmpty ?? true)) ? "its website" : nil, (osmClaims || nameSaysHalal) ? "OpenStreetMap" : nil]
+            let from = [(!(siteWeb?.halalClaims.isEmpty ?? true)) ? "its website" : nil,
+                        (!(i.screen?.halalClaims.isEmpty ?? true) || !(i.screen?.partialClaims.isEmpty ?? true)) ? i.screenWhere.replacingOccurrences(of: "on ", with: "", options: .anchored) : nil,
+                        (osmClaims || nameSaysHalal) && !screenOnly ? "OpenStreetMap" : nil]
                 .compactMap { $0 }.joined(separator: " and ")
             summary = "\(name) says it is halal (from \(from.isEmpty ? "what I found" : from)), but I found no certificate. Ask which certifier they use."
             if partial { summary += " It may be only some dishes, not the whole menu." }
         case .unknown:
-            if i.website == nil {
+            if screenOnly {
+                summary = "Nothing I could read shows whether \(name) is halal. Ask them before you order."
+            } else if i.website == nil {
                 summary = "I found \(name) on the map, but there's no halal information and no website to check. Ask them before you order."
             } else if i.web == nil {
                 summary = "I found \(name), but I couldn't read its website and the map has no halal information. Ask them before you order."
@@ -365,7 +400,8 @@ enum HalalAnalyzer {
         }
 
         return HalalVerdict(placeName: name, address: i.address, level: level, summary: summary,
-                            evidence: evidence, questionsToAsk: questions(level: level, web: web, partial: partial))
+                            evidence: evidence, questionsToAsk: questions(level: level, web: web, partial: partial),
+                            partial: partial && level != .notHalal)
     }
 
     static func questions(level: HalalVerdict.Level, web: WebScan?, partial: Bool) -> [String] {

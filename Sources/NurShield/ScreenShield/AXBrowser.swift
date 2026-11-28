@@ -117,6 +117,38 @@ enum AX {
 
     static func press(_ e: AXUIElement) { AXUIElementPerformAction(e, kAXPressAction as CFString) }
 
+    /// The readable text of the focused window's page (static text, headings, links), in reading order.
+    /// Used by the halal radar to see what the restaurant page says (tags like "Halal", menu items).
+    static func pageText(app: AXUIElement, maxChars: Int, maxNodes: Int = 6000) -> String? {
+        guard let win = element(app, kAXFocusedWindowAttribute), let (web, _) = findWebArea(in: win) else { return nil }
+        var out: [String] = []
+        var chars = 0, nodes = 0
+        var seen = Set<String>()
+        func walk(_ e: AXUIElement, depth: Int) {
+            guard nodes < maxNodes, chars < maxChars, depth < 60 else { return }
+            nodes += 1
+            var values: CFArray?
+            let attrs = [kAXRoleAttribute, kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute] as CFArray
+            guard AXUIElementCopyMultipleAttributeValues(e, attrs, [], &values) == .success,
+                  let arr = values as? [AnyObject], arr.count == 4 else { return }
+            let role = arr[0] as? String ?? ""
+            var text: String?
+            switch role {
+            case "AXStaticText": text = arr[1] as? String
+            case "AXHeading", "AXLink", "AXButton", "AXImage": text = (arr[2] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? arr[3] as? String
+            default: break
+            }
+            if let t = text?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty, t.count < 600, seen.insert(t).inserted {
+                out.append(t); chars += t.count + 1
+            }
+            if role == "AXStaticText" { return }
+            for c in children(e) { walk(c, depth: depth + 1) }
+        }
+        walk(web, depth: 0)
+        let s = out.joined(separator: "\n")
+        return s.isEmpty ? nil : String(s.prefix(maxChars))
+    }
+
     /// Sends a key to one process (keeps working while a Nur panel has the keyboard).
     static func sendKey(_ keyCode: CGKeyCode, flags: CGEventFlags = [], to pid: pid_t) {
         let src = CGEventSource(stateID: .hidSystemState)

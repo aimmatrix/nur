@@ -28,6 +28,13 @@ struct BrowserSnapshot {
     var nodes = 0
 }
 
+/// The page in the frontmost browser window, for features that react to what the user is looking at (HalalRadar).
+public struct BrowserPage: Equatable, Sendable {
+    public var url: String?
+    public var title: String
+    public var browser: String
+}
+
 @MainActor
 public final class ScreenShield: ObservableObject {
     public static let shared = ScreenShield()
@@ -36,6 +43,15 @@ public final class ScreenShield: ObservableObject {
     @Published public private(set) var accessibilityTrusted = AXIsProcessTrusted()
     /// The browser Nur is watching right now, if one is frontmost.
     @Published public private(set) var watchingBrowser: String?
+    /// The page in the frontmost browser window (nil when no browser is in front or it is minimised).
+    @Published public private(set) var page: BrowserPage?
+    /// Nur has left the island to block something (walking, on a block card, or curled up on a hidden video).
+    /// The island shows an empty seat meanwhile.
+    @Published public private(set) var catAway = false
+    /// A short note for the resting island while Nur is out or just back ("On it", "Covered 2 today").
+    @Published public private(set) var islandNote: String?
+    private var noteTask: Task<Void, Never>?
+    private var demoCover = false
 
     private let axQueue = DispatchQueue(label: "dev.deendevelopers.nur.screenshield", qos: .userInitiated)
     private let layer = ScreenOverlayLayer()
@@ -88,6 +104,12 @@ public final class ScreenShield: ObservableObject {
         layer.onTileTap = { [weak self] key in self?.tileTapped(key) }
         layer.onBack = { [weak self] in self?.goBack() }
         layer.onWatch = { [weak self] in self?.watchAnyway() }
+        layer.onAwayChanged = { [weak self] away in
+            guard let self else { return }
+            self.catAway = away
+            if away { self.noteTask?.cancel(); self.islandNote = "On it" } else if self.islandNote == "On it" { self.islandNote = nil }
+        }
+        layer.onReturned = { [weak self] in self?.showReturnNote() }
 
         // Settings or kids mode changed: forget verdicts and redraw.
         ShieldController.shared.$settings.dropFirst().removeDuplicates().sink { [weak self] _ in
@@ -102,6 +124,43 @@ public final class ScreenShield: ObservableObject {
         }
         log.notice("screen shield started, accessibility trusted: \(self.accessibilityTrusted, privacy: .public)")
         frontmostChanged(NSWorkspace.shared.frontmostApplication)
+        if ProcessInfo.processInfo.environment["NUR_DEMO_BLOCK"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.demoSiteBlock() }
+        }
+    }
+
+    /// Demo: Nur walks out and blocks a pretend site in the middle of the screen (no browser needed).
+    /// Go back ends it. Also on launch with NUR_DEMO_BLOCK=1.
+    public func demoSiteBlock() {
+        guard let screen = NSScreen.main else { return }
+        let vf = screen.visibleFrame
+        let w = min(1100, vf.width - 160), h = min(680, vf.height - 140)
+        let rect = CGRect(x: vf.midX - w / 2, y: vf.minY + (vf.height - h) / 2 - 20, width: w, height: h)
+        demoCover = true
+        layer.show(tiles: [], page: .site(host: "spinwin-casino.com", reason: "Gambling"), pageRect: rect,
+                   kidsMode: NurBus.shared.kidsMode, above: nil)
+        ShieldController.shared.handle(BridgeEvent(type: "blocked_site", url: "https://spinwin-casino.com/",
+                                                   title: "spinwin-casino.com", reason: "Gambling (demo)", location: "demo", source: "screen"))
+    }
+
+    private func showReturnNote() {
+        noteTask?.cancel()
+        let n = ShieldController.shared.blocksToday
+        islandNote = n > 0 ? "Covered \(n) today" : nil
+        noteTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            guard !Task.isCancelled, let self, !self.catAway else { return }
+            self.islandNote = nil
+        }
+    }
+
+    /// The visible text of the page in the frontmost browser (nil when no browser is in front).
+    public func readPageText(maxChars: Int = 8000) async -> String? {
+        guard let app, accessibilityTrusted else { return nil }
+        let box = UncheckedBox(app)
+        return await withCheckedContinuation { cont in
+            axQueue.async { cont.resume(returning: AX.pageText(app: box.value, maxChars: maxChars)) }
+        }
     }
 
     /// Opens System Settings → Privacy & Security → Accessibility.
@@ -177,6 +236,7 @@ public final class ScreenShield: ObservableObject {
         trackTimer?.invalidate(); trackTimer = nil
         layer.hideAll()
         watchingBrowser = nil
+        page = nil
     }
 
     private func startTimers() {
@@ -296,8 +356,11 @@ public final class ScreenShield: ObservableObject {
     }
 
     private func apply(_ snap: BrowserSnapshot) {
+        if demoCover { return }      // the demo cover stays until its Go back
         let previousURL = snapshot?.url
         snapshot = snap
+        let visible = snap.minimized ? nil : BrowserPage(url: snap.url, title: snap.pageTitle, browser: watchingBrowser ?? "")
+        if visible != page { page = visible }
         if previousURL != snap.url { tileModal = .none; pausedFor = nil }
         let screens = NSScreen.screens.map { s -> CGRect in
             let primary = NSScreen.screens.first?.frame.height ?? 0
@@ -453,6 +516,11 @@ public final class ScreenShield: ObservableObject {
     }
 
     private func goBack() {
+        if demoCover {
+            demoCover = false
+            layer.show(tiles: [], page: .none, pageRect: nil, kidsMode: NurBus.shared.kidsMode, above: nil)
+            return
+        }
         if case .video(_, _, _, _, true) = tileModal {
             tileModal = .none
         } else if pid != 0 {
@@ -474,3 +542,6 @@ public final class ScreenShield: ObservableObject {
         scheduleScan(after: 0.3)
     }
 }
+
+/// Carries an AX element to the AX queue (AXUIElement is thread-safe but not marked Sendable).
+struct UncheckedBox<T>: @unchecked Sendable { let value: T; init(_ v: T) { value = v } }

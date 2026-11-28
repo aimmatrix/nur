@@ -40,6 +40,14 @@ extension HalalVerdict.Level {
     var onColor: Color { self == .claimsHalal ? NurTheme.ink : .white }
 }
 
+extension HalalVerdict {
+    /// The pill text: "Halal options only" when just some of the food is halal.
+    var cardLabel: String {
+        guard isPartial, level == .certified || level == .claimsHalal else { return level.label }
+        return level == .certified ? "Certified halal meat, not fully halal" : "Halal options only"
+    }
+}
+
 public struct HalalVerdictCard: View {
     let verdict: HalalVerdict
     @State private var showAllEvidence = false
@@ -51,14 +59,14 @@ public struct HalalVerdictCard: View {
             // Level pill: icon + text, never colour alone.
             HStack(spacing: 6) {
                 Image(systemName: verdict.level.symbol)
-                Text(verdict.level.label).fontWeight(.semibold)
+                Text(verdict.cardLabel).fontWeight(.semibold)
             }
             .font(.system(size: 12, design: .rounded))
             .foregroundStyle(verdict.level.onColor)
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(Capsule().fill(verdict.level.color))
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Verdict: \(verdict.level.label)")
+            .accessibilityLabel("Verdict: \(verdict.cardLabel)")
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(verdict.placeName)

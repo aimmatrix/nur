@@ -12,6 +12,8 @@ struct IslandGeometry: Equatable {
     var notchHeight: CGFloat = 32
     /// The break reminder needs a taller peek.
     var breakMode = false
+    /// A halal radar pop-up ("Dishoom might not be halal") needs a taller peek too.
+    var halalMode = false
 
     static let peekSize = CGSize(width: 580, height: 172)
     static let expandedSize = CGSize(width: 680, height: 620)
@@ -43,6 +45,7 @@ struct IslandGeometry: Equatable {
         case .rest: return CGSize(width: notchWidth + 120, height: notchHeight + (hasNotch ? 0 : 2))
         case .peek:
             if breakMode { return CGSize(width: 620, height: 262 + (notchHeight - 32)) }
+            if halalMode { return CGSize(width: 620, height: 196 + (notchHeight - 32)) }
             return CGSize(width: Self.peekSize.width, height: Self.peekSize.height + (notchHeight - 32))
         case .expanded: return CGSize(width: Self.expandedSize.width, height: Self.expandedSize.height)
         }
@@ -74,7 +77,9 @@ struct IslandGeometry: Equatable {
 @MainActor
 final class IslandModel: ObservableObject {
     @Published var geometry = IslandGeometry()
-    @Published var showQibla = false
+    /// What the middle of the peek island shows.
+    enum PeekPane { case prayer, qibla, masjids, halal }
+    @Published var pane: PeekPane = .prayer
     @Published var dropTargeted = false
     @Published private(set) var dhikrCount = 0
 

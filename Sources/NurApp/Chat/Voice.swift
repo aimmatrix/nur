@@ -66,7 +66,8 @@ final class Speaker: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
     }
 }
 
-/// Push-to-talk speech recognition. Mood is `.listening` while recording.
+/// Speech recognition. Mood is `.listening` while recording.
+/// Push-to-talk (hold the mic button) or hands-free (double-tap ⌥: stops itself once you go quiet).
 @MainActor
 final class Listener: ObservableObject {
     static let shared = Listener()
@@ -78,12 +79,16 @@ final class Listener: ObservableObject {
     private let engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var recogTask: SFSpeechRecognitionTask?
+    private var watchdog: Task<Void, Never>?
+    private var finishing = false
+    private var lastHeardAt = Date()
     private var recognizer = SFSpeechRecognizer(locale: Locale.current) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-GB"))
 
     /// Microphone/Speech need the Info.plist usage strings, so voice only works from the .app bundle.
     var available: Bool { Bundle.main.bundleIdentifier != nil && Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil }
 
-    func start() {
+    /// `autoSend`: stop by itself after a pause in speech and send what was heard to the chat.
+    func start(autoSend: Bool = false) {
         guard !listening else { return }
         guard available else { problem = "Voice needs the app bundle: run scripts/run.sh"; return }
         problem = nil
@@ -100,7 +105,45 @@ final class Listener: ObservableObject {
             }
         }
         listening = true
+        finishing = false
+        lastHeardAt = Date()
         NurBus.shared.mood = .listening
+        if autoSend { startWatchdog() }
+    }
+
+    /// Hands-free end: stop, then send what was heard (or say nothing was heard).
+    func finish() async {
+        guard listening, !finishing else { return }
+        finishing = true
+        let text = await endRecording().trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty {
+            if problem == nil { problem = "I didn't hear anything. Double-tap ⌥ and try again." }
+        } else {
+            ChatStore.shared.send(text)
+        }
+    }
+
+    private static let pauseToSend: TimeInterval = 1.6   // quiet this long after speaking → send
+    private static let nothingHeard: TimeInterval = 8    // no words at all → give up
+    private static let maxLength: TimeInterval = 45
+
+    private func startWatchdog() {
+        watchdog?.cancel()
+        let began = Date()
+        watchdog = Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard listening, !finishing else { return }
+                let now = Date()
+                let quiet = now.timeIntervalSince(lastHeardAt)
+                if (!transcript.isEmpty && quiet >= Self.pauseToSend)
+                    || (transcript.isEmpty && quiet >= Self.nothingHeard)
+                    || now.timeIntervalSince(began) >= Self.maxLength {
+                    await finish()
+                    return
+                }
+            }
+        }
     }
 
     private func beginRecording() {
@@ -111,6 +154,11 @@ final class Listener: ObservableObject {
         request = req
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            problem = "No microphone found. Check System Settings → Sound → Input."
+            cancel()
+            return
+        }
         input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.tapBlock(req))
         do {
@@ -122,13 +170,23 @@ final class Listener: ObservableObject {
             return
         }
         recogTask = recognizer.recognitionTask(with: req, resultHandler: Self.resultHandler { text in
-            Task { @MainActor in Listener.shared.transcript = text }
+            Task { @MainActor in
+                let me = Listener.shared
+                guard me.listening, text != me.transcript else { return }
+                me.transcript = text
+                me.lastHeardAt = Date()
+            }
         })
     }
 
     /// Stop and return what was heard (after a short grace period for the final words).
     func stop() async -> String {
-        guard listening else { return transcript }
+        guard listening, !finishing else { return "" }   // already being finished elsewhere
+        finishing = true
+        return await endRecording()
+    }
+
+    private func endRecording() async -> String {
         request?.endAudio()
         try? await Task.sleep(nanoseconds: 600_000_000)
         teardown()
@@ -159,6 +217,8 @@ final class Listener: ObservableObject {
     }
 
     private func teardown() {
+        watchdog?.cancel()
+        watchdog = nil
         if engine.isRunning { engine.stop() }
         engine.inputNode.removeTap(onBus: 0)
         recogTask?.cancel()

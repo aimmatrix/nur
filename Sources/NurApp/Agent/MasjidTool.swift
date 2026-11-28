@@ -28,37 +28,15 @@ struct FindMasjidsTool: NurAgentTool {
         }
         let radiusKm = min(30, max(1, requested))
         let limit = min(10, max(1, input["limit"]?.int ?? 6))
-        // Precise GPS/Wi-Fi fix first; fall back to the salah module's (kilometre-level) location.
-        let precise: PreciseLocation.Fix?
-        var locationNote: String?
-        do {
-            precise = try await PreciseLocation.shared.current()
-        } catch PreciseLocation.Problem.denied {
-            precise = nil
-            locationNote = "Location is off for Nur, so this is searched from the city in Settings → Salah. Turn on System Settings → Privacy & Security → Location Services → Nur for exact results."
-        } catch {
-            precise = nil
-            locationNote = "Couldn't get a precise location fix, so this is searched from the city in Settings → Salah."
-        }
-        let (salahLat, salahLon, salahCity, next) = await MainActor.run {
-            let s = SalahController.shared
-            return (s.latitude, s.longitude, s.cityName, s.next)
-        }
-        let lat = precise?.latitude ?? salahLat
-        let lon = precise?.longitude ?? salahLon
-        let city = precise?.place ?? (precise != nil ? "you" : salahCity)
-        var places = try await Self.search(latitude: lat, longitude: lon, radiusKm: radiusKm)
-        if places.isEmpty, radiusKm < 15 {
-            places = try await Self.search(latitude: lat, longitude: lon, radiusKm: 15)
-        }
-        places = Array(places.prefix(limit))
-        let origin = NearbyPlace.Coordinate(latitude: lat, longitude: lon)
-        let found = places
-        let title = precise.map { "Masjids near \($0.place ?? "you") · ±\(Int($0.accuracyMeters.rounded())) m" }
-            ?? "Masjids near \(city) (approximate location)"
-        if !found.isEmpty {
+        let found = try await Self.nearby(radiusKm: radiusKm, limit: limit)
+        let places = found.places
+        let city = found.near
+        let precise = found.precise
+        let locationNote = found.locationNote
+        let next = found.next
+        if !places.isEmpty {
             await MainActor.run {
-                NurCardSink.shared.post(.places(title: title, origin: origin, found))
+                NurCardSink.shared.post(.places(title: found.title, origin: found.origin, places))
             }
         }
         let fmt = DateFormatter(); fmt.timeStyle = .short
@@ -82,6 +60,47 @@ struct FindMasjidsTool: NurAgentTool {
         }
         if places.isEmpty { out["note"] = "No masjid found nearby. Suggest widening the search or checking the location in Settings → Salah." }
         return out.encodedString()
+    }
+
+    /// Where the user is and the masjids around them. Shared by the chat tool and the island's Masjids pane.
+    struct Nearby: Sendable {
+        let places: [NearbyPlace]
+        let origin: NearbyPlace.Coordinate
+        let near: String                 // "Whitechapel, London", or the Settings city
+        let title: String                // map card title
+        let precise: PreciseLocation.Fix?
+        let locationNote: String?        // set when this fell back to the Settings city
+        let next: PrayerSlot?
+    }
+
+    /// Precise GPS/Wi-Fi fix first, else the salah module's (kilometre-level) location; widens to 15 km if nothing is close.
+    static func nearby(radiusKm: Double = 5, limit: Int = 6) async throws -> Nearby {
+        let precise: PreciseLocation.Fix?
+        var locationNote: String?
+        do {
+            precise = try await PreciseLocation.shared.current()
+        } catch PreciseLocation.Problem.denied {
+            precise = nil
+            locationNote = "Location is off for Nur, so this is searched from the city in Settings → Salah. Turn on System Settings → Privacy & Security → Location Services → Nur for exact results."
+        } catch {
+            precise = nil
+            locationNote = "Couldn't get a precise location fix, so this is searched from the city in Settings → Salah."
+        }
+        let (salahLat, salahLon, salahCity, next) = await MainActor.run {
+            let s = SalahController.shared
+            return (s.latitude, s.longitude, s.cityName, s.next)
+        }
+        let lat = precise?.latitude ?? salahLat
+        let lon = precise?.longitude ?? salahLon
+        let near = precise?.place ?? (precise != nil ? "you" : salahCity)
+        var places = try await search(latitude: lat, longitude: lon, radiusKm: radiusKm)
+        if places.isEmpty, radiusKm < 15 {
+            places = try await search(latitude: lat, longitude: lon, radiusKm: 15)
+        }
+        let title = precise.map { "Masjids near \($0.place ?? "you") · ±\(Int($0.accuracyMeters.rounded())) m" }
+            ?? "Masjids near \(near) (approximate location)"
+        return Nearby(places: Array(places.prefix(limit)), origin: .init(latitude: lat, longitude: lon), near: near,
+                      title: title, precise: precise, locationNote: locationNote, next: next)
     }
 
     /// Two Maps searches ("mosque", "masjid"), merged, filtered to real places of worship, sorted by distance.

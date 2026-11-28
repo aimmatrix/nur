@@ -91,3 +91,13 @@ Files: `AXBrowser.swift` (AX + window server access), `YouTubeExtractor.swift` (
   (grounding-tool parsing, dhikr counter, ticker formatting). No App tests exist yet because of this.
 - 2026-11-28 orchestrator: applied app-shell requests. (1) `SalahController.hasParentPIN` / `verifyParentPIN(_:)` are public (Sources/NurSalah/SalahPublicPIN.swift); NurApp now calls them instead of reading the Keychain item. (2) gaze convention noted: +x right, +y down. (3) `NurApp` added to the `NurTests` dependencies.
 - 2026-11-28 orchestrator: added `NurCard.places(title:origin:_:)` and `NearbyPlace` for the nearest-masjid feature.
+- 2026-11-28 halal radar: NurShield adds `RestaurantPage` (pure: is this browser page a restaurant, and which),
+  `HalalRadar` (watches the new `ScreenShield.page`, checks restaurants in the background, publishes `alert`),
+  `HalalChecker.check(page:…)` and `check(screenText:query:…)` (screenshot text as evidence, "On your screen").
+  NurApp adds `Island/HalalPeek.swift` (pop-up card, Halal check pane, `HalalPopup`), `Agent/ScreenHalalCheck.swift`
+  (screencapture + Vision OCR + optional Claude vision), `IslandGeometry.halalMode`, `IslandModel.PeekPane.halal`,
+  `ChatMessage.image`, `ChatStore.showHalal` / `checkScreenForHalal`. No NurCore contract changes.
+- 2026-11-28 halal research: `HalalVerdict.partial` / `isPartial` (optional, defaults to false: only some food is
+  halal, or pork is served on site). NurShield `HalalResearch.shared.provider` (protocol `HalalResearching`) lets
+  NurApp add a research step (`Agent/HalalResearcher.swift`: Parallel search, else Claude web search, then Claude
+  weighs the map, the open page's text, the website and the search results). `ScreenShield.readPageText()`.
